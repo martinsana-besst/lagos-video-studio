@@ -1,7 +1,7 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
-import { runSeed } from './db/seed.js';
+import { runSeed, seedDemoSeriesIfEmpty } from './db/seed.js';
 import { startScheduleWorker } from './services/scheduler-batch.service.js';
 
 const config = loadConfig();
@@ -10,7 +10,10 @@ const dbHandle = await createDatabase({
   pgliteDataDir: config.pgliteDataDir,
 });
 
-await runSeed(dbHandle.db, config.defaultDriveExportFolderId);
+const seeded = await runSeed(dbHandle.db, config.defaultDriveExportFolderId);
+if (process.env.AUTO_SEED_DEMO === 'true') {
+  await seedDemoSeriesIfEmpty(dbHandle.db, seeded);
+}
 const { app } = await buildApp(dbHandle.db, config);
 const stopScheduler = startScheduleWorker(dbHandle.db, 60_000);
 

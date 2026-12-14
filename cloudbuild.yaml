@@ -1,0 +1,37 @@
+substitutions:
+  _REGION: southamerica-east1
+  _SERVICE_NAME: lagos-video-studio
+  _REPO_NAME: lagos-studio
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA
+
+  - name: gcr.io/google.com/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE_NAME}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA
+      - --region=${_REGION}
+      - --platform=managed
+      - --memory=4Gi
+      - --cpu=2
+      - --timeout=900
+      - --min-instances=0
+      - --max-instances=3
+      - --allow-unauthenticated
+      - --set-env-vars=NODE_ENV=production,CHROME_EXECUTABLE_PATH=/usr/bin/chromium,AUTO_SEED_DEMO=true,RENDER_MODE=remotion
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA

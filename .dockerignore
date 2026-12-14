@@ -1,0 +1,10 @@
+node_modules
+.git
+.data
+.next
+dist
+.env
+.env.local
+*.log
+*.tsbuildinfo
+.remotion
