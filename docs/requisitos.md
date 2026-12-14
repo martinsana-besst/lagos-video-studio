@@ -1,0 +1,16 @@
+# Levantamento de Requisitos – Plataforma de Geração de Vídeos Lagos (v2.0)
+
+Documento de referência técnica e rastreabilidade cobrindo **Etapa 1 (FEBRABAN Mensal)**, **Etapa 2 (Semanal 7 dias, Trimestral, Tendências e Governo de Sergipe)**, **Etapa 3 (Planilhas `.xlsx`/`.csv`, Google Sheets, Validação e Fonte Híbrida)**, **Etapa 4 (Onboarding Zero-Code, Bibliotecas, CNSEG/ROADIS/ÚNICO, Formatos/Estilos e Fluxo de Entrega ao Cliente)** e **Etapa 5 (Avatar Interno/HeyGen, Custos, Conectores de API, Agendamentos/Lote e Comparação de Versões)**.
+
+## 1. Requisitos Implementados por Etapa
+- **Núcleo & Permissões (`RF-N01` a `RF-N06`, `RNF-01`, `RNF-02`, `RNF-04`)**: Autenticação, seletor de contextos, permissões por projeto, cadastro zero-code de novos clientes (`RF-N04`, `RNF-04`), pré-cadastro **CNSEG**, **ROADIS** e **ÚNICO** com status `SETUP_PENDING` e campos `"A definir"` editáveis, além de modo de edição configurável (`RF-N06`) e isolamento por PostgreSQL RLS + S3.
+- **Entrada PDF & Compilação Semanal (`RF-D01`, `RF-D04`, `RF-D05`, `RF-D06`)**: Upload de PDF mensal ou de 7 PDFs diários (seg–dom) com segmentação automática.
+- **Entrada por Planilhas & Google Sheets (`RF-D01b` a `RF-D01g`)**: Upload de `.xlsx`/`.csv`, leitura de Google Sheets por projeto, mapeamento + Modelo Padrão, validação estrutural, modo híbrido Planilha + PDF e consolidação semanal.
+- **Conectores de API & Importação Automática (`RF-D02`, `RF-D03`)**: Conectores REST JSON / CSV por projeto armazenando exclusivamente o **nome da variável de ambiente** (`authEnvVar`) para segredos, com sincronização manual ou agendada.
+- **Inteligência, Consolidação, Comparativos & Trimestral (`RF-A01`, `RF-A03`, `RF-A04`, `RF-A06`, `RF-R06`, `RF-R07`)**: Regras por projeto, política para períodos incompletos, comparação histórica, tendências e consolidação trimestral.
+- **Formatos, Estilos & Bibliotecas Reutilizáveis (`RF-F01` a `RF-F03`, `RF-O01`, `RF-O02`)**: Suporte configurável por projeto a `VIDEO`, `MOTION`, `POST`, `CAROUSEL` e `AUDIO` e estilos `INSTITUCIONAL`, `DOCUMENTAL` e `MINIMALISTA`, com bibliotecas reutilizáveis de Identidades Visuais (`RF-O02`) e Templates (`RF-O01`).
+- **Estúdio, Avatar, Co-Branding & Revisão (`RF-R01..R05`, `RF-P01..P08`, `RF-V01..V06`)**: Edição via prompt (`RF-R05`), comparação cena a cena entre versões (`RF-V06`), ElevenLabs + Remotion/FFmpeg, **Avatar com ativar/desativar por projeto (`RF-P06`)**, bloqueio rígido de `CARTOON_ANIME` em clientes e na entrega para pasta de cliente (`RF-P06a`), suporte modular a **Avatar Realista HeyGen (`RF-P06b`, `RNF-05`)** com Safe Zone no terço direito e co-branding Cliente + Lagos obrigatório em **todos os formatos (`RF-P08`)**.
+- **Exportação, Entrega & Custos (`RF-E01..E08`, `RF-O04`, `RNF-07`, `RNF-09`)**: Aprovação final obrigatória (`RF-V04`), botão **"Exportação"** (`RF-E03`) enviando para a pasta única do Drive (`RF-E04`/`E05`), movimento pelo analista para a pasta do cliente com link compartilhável (`RF-E06` a `RF-E08`), agendamentos/produção em lote e painel de custos por projeto (`AI_LLM`, `ELEVENLABS`, `HEYGEN`, `RENDERING` — `RF-O04`, `RNF-07`).
+
+## 2. Fora de Escopo nesta Versão
+- Publicação automática direta em redes sociais (`RF-E09`).

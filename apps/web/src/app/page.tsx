@@ -1,0 +1,243 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Building2, Plus, Settings } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api';
+import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+
+interface ProjectItem {
+  id: string;
+  slug: string;
+  name: string;
+  clientName: string;
+  categoryLabel: string;
+  description: string;
+  isInternal: boolean;
+  status: string;
+  pendingFieldsJson?: string[];
+  role: string;
+  config: {
+    defaultAspectRatio: string;
+    defaultPeriodicity: string;
+    defaultFormat?: string;
+    allowedFormats?: string[];
+  } | null;
+}
+
+interface RecentProduction {
+  id: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  referencePeriod: string;
+  status: string;
+  updatedAt: string;
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [recent, setRecent] = useState<RecentProduction[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const me = await apiFetch<{ user: CurrentUser }>('/api/auth/me');
+        setUser(me.user);
+        const [projRes, recentRes] = await Promise.all([
+          apiFetch<{ projects: ProjectItem[] }>('/api/projects'),
+          apiFetch<{ productions: RecentProduction[] }>('/api/dashboard/recent-productions'),
+        ]);
+        setProjects(projRes.projects);
+        setRecent(recentRes.productions);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          router.push('/login');
+          return;
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, [router]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+        Carregando contextos...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-lagos-surface">
+      <TopNavbar user={user} activeTab="contextos" />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-10 space-y-10">
+        <section className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="font-display text-3xl font-bold text-lagos-navy">
+                Selecione o contexto
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                Escolha o workspace autorizado para iniciar ou revisar produções mensais.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-slate-500">
+                {String(projects.length).padStart(2, '0')} contextos disponíveis
+              </span>
+              {user?.globalRole === 'ADMIN_LAGOS' && (
+                <Link
+                  href="/admin"
+                  className="px-3.5 py-2 rounded-xl bg-lagos-navy hover:bg-lagos-deep text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Novo Cliente / Admin
+                </Link>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {projects.map((proj) => (
+              <div
+                key={proj.id}
+                className="bg-white rounded-2xl border border-slate-200 hover:border-lagos-navy p-6 shadow-sm flex flex-col justify-between transition-all"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-xl bg-lagos-navy text-white flex items-center justify-center">
+                      <Building2 className="w-5 h-5" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {proj.status === 'SETUP_PENDING' && (
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900">
+                          A definir
+                        </span>
+                      )}
+                      {proj.isInternal && (
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-700">
+                          Uso interno
+                        </span>
+                      )}
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                        {proj.config?.defaultAspectRatio || '16:9'}
+                      </span>
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-indigo-50 text-lagos-navy">
+                        {proj.role}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      {proj.categoryLabel}
+                    </div>
+                    <h2 className="font-display text-2xl font-bold text-lagos-navy mt-0.5">
+                      {proj.name}
+                    </h2>
+                    <p className="text-sm text-slate-500 mt-1">{proj.description}</p>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(proj.config?.allowedFormats ?? ['VIDEO']).map((fmt) => (
+                        <span
+                          key={fmt}
+                          className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600"
+                        >
+                          {fmt}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-6 mt-6 border-t border-slate-100 flex items-center justify-between">
+                  <Link
+                    href={`/projetos/${proj.id}`}
+                    className="inline-flex items-center gap-2 text-sm font-bold text-lagos-navy hover:underline"
+                  >
+                    Acessar contexto <ArrowRight className="w-4 h-4" />
+                  </Link>
+                  <Link
+                    href={`/projetos/${proj.id}/configuracoes`}
+                    title="Configurações do Projeto"
+                    className="p-2 rounded-lg text-slate-400 hover:text-lagos-navy hover:bg-slate-50"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-lagos-navy">
+              Últimas produções
+            </h2>
+            <Link
+              href="/producoes"
+              className="text-xs font-bold text-lagos-navy hover:underline"
+            >
+              Ver todas as produções →
+            </Link>
+          </div>
+
+          {recent.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Nenhuma produção criada nos projetos aos quais você tem acesso.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase text-slate-400 border-b border-slate-100">
+                    <th className="pb-2.5">Produção</th>
+                    <th className="pb-2.5">Contexto</th>
+                    <th className="pb-2.5">Período</th>
+                    <th className="pb-2.5">Atualizado em</th>
+                    <th className="pb-2.5">Status</th>
+                    <th className="pb-2.5 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {recent.map((item) => (
+                    <tr key={item.id}>
+                      <td className="py-3 font-semibold text-slate-900">{item.title}</td>
+                      <td className="py-3 text-slate-600">{item.projectName}</td>
+                      <td className="py-3 text-slate-600">{item.referencePeriod}</td>
+                      <td className="py-3 text-slate-500">
+                        {new Date(item.updatedAt).toLocaleString('pt-BR')}
+                      </td>
+                      <td className="py-3">
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-lagos-navy">
+                          {item.status}
+                        </span>
+                      </td>
+                      <td className="py-3 text-right">
+                        <Link
+                          href={`/projetos/${item.projectId}/producoes/${item.id}`}
+                          className="text-xs font-bold text-lagos-navy hover:underline"
+                        >
+                          Abrir →
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </main>
+
+      <SecurityFooter />
+    </div>
+  );
+}

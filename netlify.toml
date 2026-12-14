@@ -1,0 +1,28 @@
+[build]
+  command = "npm run build"
+  publish = "apps/web/.next"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NETLIFY = "true"
+  RENDER_MODE = "simulator"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = [
+    "@electric-sql/pglite",
+    "@remotion/bundler",
+    "@remotion/renderer",
+    "ffmpeg-static",
+    "unpdf"
+  ]
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true

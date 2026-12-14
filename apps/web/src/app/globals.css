@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-space-grotesk: 'Space Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: #f6f7fb;
+  color: #0f172a;
+}

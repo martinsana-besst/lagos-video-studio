@@ -1,0 +1,436 @@
+'use client';
+
+import { use, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Check } from 'lucide-react';
+import type { AvatarMode, BrandKit, OutputFormat, Periodicity, ScriptScene, VisualStyle } from '@lagos/shared';
+import { apiFetch, ApiError } from '@/lib/api';
+import { CostDashboardCard } from '@/components/CostDashboardCard';
+import { HistoryTimeline, type HistoryEntry } from '@/components/HistoryTimeline';
+import { Step1DataUpload } from '@/components/Step1DataUpload';
+import { Step2PromptScript } from '@/components/Step2PromptScript';
+import { Step3VoiceRender } from '@/components/Step3VoiceRender';
+import { Step4ApproveExport } from '@/components/Step4ApproveExport';
+import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+
+type StepKey = 1 | 2 | 3 | 4;
+
+interface ProductionDetailPayload {
+  production: {
+    id: string;
+    title: string;
+    periodicity: Periodicity;
+    outputFormat?: OutputFormat;
+    referencePeriod: string;
+    selectedStyle: VisualStyle;
+    selectedVoiceId: string;
+    avatarMode?: AvatarMode;
+    status: string;
+    currentScriptVersionId: string | null;
+    currentRenderJobId: string | null;
+  };
+  config: {
+    brandKitJson: BrandKit;
+    allowedStyles: string[];
+    defaultStyle: VisualStyle;
+    allowedFormats?: string[];
+    defaultFormat?: OutputFormat;
+    avatarEnabled?: boolean;
+    allowInternalCartoonAvatar?: boolean;
+    allowHeygenRealistic?: boolean;
+    heygenAvatarId?: string | null;
+    editingMode?: 'PROMPT_ONLY' | 'MANUAL_RIC';
+    ricModePaused?: boolean;
+    voiceConfigJson: {
+      voiceId: string;
+      autoDucking: boolean;
+    };
+  };
+  documents: Array<{
+    id: string;
+    filename: string;
+    storageKey?: string;
+    pageCount: number;
+    fileSizeBytes: number;
+    dayOfWeek: number | null;
+    segmentsJson: Array<{
+      id: string;
+      sectionTitle: string;
+      summary: string;
+      pageRange: string;
+    }>;
+  }>;
+  spreadsheetImports: Array<{
+    id: string;
+    sourceType: string;
+    filenameOrUrl: string;
+    dayOfWeek: number | null;
+    validationStatus: string;
+    warningsAcknowledged: boolean;
+    issuesJson: Array<{
+      severity: 'ERROR' | 'WARNING';
+      code: string;
+      sheetName: string;
+      rowNumber?: number;
+      columnName?: string;
+      message: string;
+    }>;
+  }>;
+  quarterlySources: Array<{
+    id: string;
+    monthSlot: number;
+    monthLabel: string;
+    sourceProductionId: string;
+  }>;
+  monthlyCandidates: Array<{
+    id: string;
+    title: string;
+    referencePeriod: string;
+    status: string;
+  }>;
+  indicators: Array<{
+    id: string;
+    indicatorKey: string;
+    label: string;
+    valueText: string;
+    numericValue: number | null;
+    deltaText: string | null;
+    category: string;
+    sourceKind: string;
+    sourceSheetName: string | null;
+    sourceRowNumber: number | null;
+    sourcePage: number;
+    wasFormulaCalculated: boolean;
+    isLocked: boolean;
+  }>;
+  latestValidation: {
+    overallPassed: boolean;
+    checksJson: Array<{
+      ruleCode: string;
+      label: string;
+      status: 'PASSED' | 'WARNING' | 'FAILED';
+      detail: string;
+    }>;
+  } | null;
+  analytics: {
+    completenessJson: {
+      isComplete: boolean;
+      expectedCount: number;
+      presentCount: number;
+      presentLabels: string[];
+      missingLabels: string[];
+      missingDays: number[];
+      missingMonthSlots: number[];
+    };
+    comparisonsJson: Array<{
+      indicatorKey: string;
+      label: string;
+      currentValue: string;
+      previousValue: string;
+      deltaPct: string;
+    }>;
+    trendsJson: Array<{
+      metric: string;
+      direction: string;
+      insight: string;
+    }>;
+  } | null;
+  scripts: Array<{
+    id: string;
+    versionNumber: number;
+    origin: string;
+    promptText: string | null;
+    changeSummary: string;
+    scenesJson: ScriptScene[];
+    totalDurationSec: number;
+    approvalStatus: string;
+    createdAt: string;
+  }>;
+  renderJobs: Array<{
+    id: string;
+    scriptVersionId: string;
+    voiceId: string;
+    visualStyle: string;
+    outputFormat?: string;
+    avatarMode?: string;
+    autoDucking: boolean;
+    status: string;
+    progress: number;
+    stageMessage: string;
+    resolution: string;
+    durationSec: number | null;
+    errorMessage: string | null;
+    createdAt: string;
+  }>;
+  approvals: Array<{
+    id: string;
+    stage: string;
+    decision: string;
+    scriptVersionId: string;
+    renderJobId: string | null;
+    decidedAt: string;
+  }>;
+  exports: Array<{
+    id: string;
+    exportedFilename: string;
+    outputFormat?: string;
+    avatarMode?: string;
+    driveFolderId: string;
+    driveWebViewLink: string;
+    deliveryStatus?: string;
+    clientDriveFolderId?: string | null;
+    clientShareLink?: string | null;
+    exportedAt: string;
+  }>;
+  history: HistoryEntry[];
+}
+
+export default function ProductionWorkspacePage({
+  params,
+}: {
+  params: Promise<{ projectId: string; productionId: string }>;
+}) {
+  const { projectId, productionId } = use(params);
+  const router = useRouter();
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [project, setProject] = useState<{
+    name: string;
+    clientName: string;
+    isInternal: boolean;
+    clientDriveFolderId?: string | null;
+  } | null>(null);
+  const [role, setRole] = useState<string>('');
+  const [driveFolderId, setDriveFolderId] = useState('');
+  const [detail, setDetail] = useState<ProductionDetailPayload | null>(null);
+  const [activeStep, setActiveStep] = useState<StepKey>(1);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [me, projRes, sysRes, prodRes] = await Promise.all([
+        apiFetch<{ user: CurrentUser }>('/api/auth/me'),
+        apiFetch<{
+          project: {
+            name: string;
+            clientName: string;
+            isInternal: boolean;
+            clientDriveFolderId?: string | null;
+          };
+          role: string;
+        }>(
+          `/api/projects/${projectId}`,
+        ),
+        apiFetch<{ settings: { driveExportFolderId: string } }>('/api/system/settings'),
+        apiFetch<ProductionDetailPayload>(
+          `/api/projects/${projectId}/productions/${productionId}`,
+        ),
+      ]);
+      setUser(me.user);
+      setProject(projRes.project);
+      setRole(projRes.role);
+      setDriveFolderId(sysRes.settings.driveExportFolderId);
+      setDetail(prodRes);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.push('/login');
+      } else if (err instanceof ApiError) {
+        setError(err.message);
+      }
+    }
+  }, [projectId, productionId, router]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const isGlobalAdmin = user?.globalRole === 'ADMIN_LAGOS';
+  const canEdit = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'ANALISTA';
+  const canApprove = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'APROVADOR';
+  const canExport = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'ANALISTA' || role === 'APROVADOR';
+
+  const steps: Array<{ num: StepKey; label: string }> = [
+    { num: 1, label: 'Dados e Validação' },
+    { num: 2, label: 'Roteiros (Prompt)' },
+    { num: 3, label: 'Voz e Renderização' },
+    { num: 4, label: 'Aprovação e Exportação' },
+  ];
+
+  const activeScript = detail?.scripts[0] ?? null;
+  const activeRenderJob = detail?.renderJobs[0] ?? null;
+  const finalApproval =
+    detail?.approvals.find(
+      (a) =>
+        a.stage === 'FINAL_VIDEO' &&
+        a.decision === 'APPROVED' &&
+        a.renderJobId === activeRenderJob?.id &&
+        a.scriptVersionId === detail.production.currentScriptVersionId,
+    ) ?? null;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-lagos-surface">
+      <TopNavbar user={user} projectRoleLabel={role} />
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-7 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <Link
+              href={`/projetos/${projectId}`}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-lagos-navy"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> {project?.name || 'Projeto'}
+            </Link>
+            <h1 className="font-display text-2xl font-bold text-lagos-navy">
+              {detail?.production.title || 'Carregando produção...'}
+            </h1>
+          </div>
+
+          {detail && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700">
+                {project?.name} · {detail.production.periodicity} · {detail.production.referencePeriod}
+              </span>
+              <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-lagos-navy text-white">
+                {detail.production.status}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm grid grid-cols-2 md:grid-cols-4 gap-2">
+          {steps.map((s) => {
+            const isCurrent = activeStep === s.num;
+            const isPast = activeStep > s.num;
+            return (
+              <button
+                key={s.num}
+                type="button"
+                onClick={() => setActiveStep(s.num)}
+                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-left text-xs font-semibold transition-all ${
+                  isCurrent
+                    ? 'bg-lagos-navy text-white'
+                    : isPast
+                      ? 'bg-indigo-50 text-lagos-navy'
+                      : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                    isCurrent
+                      ? 'bg-lagos-cyan text-lagos-navy'
+                      : isPast
+                        ? 'bg-lagos-navy text-white'
+                        : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {isPast ? <Check className="w-3.5 h-3.5" /> : s.num}
+                </span>
+                <span>{s.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">
+            {error}
+          </div>
+        )}
+
+        {detail && (
+          <div className="space-y-6">
+            {activeStep === 1 && (
+              <Step1DataUpload
+                projectId={projectId}
+                productionId={productionId}
+                periodicity={detail.production.periodicity}
+                canEdit={canEdit}
+                documents={detail.documents}
+                spreadsheetImports={detail.spreadsheetImports}
+                quarterlySources={detail.quarterlySources}
+                monthlyCandidates={detail.monthlyCandidates}
+                indicators={detail.indicators}
+                latestValidation={detail.latestValidation}
+                analytics={detail.analytics}
+                hasScript={detail.scripts.length > 0}
+                onRefresh={refresh}
+                onGoToScripts={() => setActiveStep(2)}
+              />
+            )}
+
+            {activeStep === 2 && (
+              <Step2PromptScript
+                projectId={projectId}
+                productionId={productionId}
+                projectName={project?.name || 'FEBRABAN'}
+                clientName={project?.clientName || 'FEBRABAN'}
+                productionTitle={detail.production.title}
+                referencePeriod={detail.production.referencePeriod}
+                periodicity={detail.production.periodicity}
+                visualStyle={detail.production.selectedStyle}
+                avatarMode={detail.production.avatarMode ?? 'NONE'}
+                heygenAvatarId={detail.config.heygenAvatarId ?? null}
+                editingMode={detail.config.editingMode ?? 'PROMPT_ONLY'}
+                ricModePaused={detail.config.ricModePaused ?? true}
+                brandKit={detail.config.brandKitJson}
+                scripts={detail.scripts}
+                canEdit={canEdit}
+                canApprove={canApprove}
+                onRefresh={refresh}
+                onGoToVoice={() => setActiveStep(3)}
+              />
+            )}
+
+            {activeStep === 3 && (
+              <Step3VoiceRender
+                projectId={projectId}
+                productionId={productionId}
+                clientName={project?.clientName || 'FEBRABAN'}
+                defaultVoiceId={detail.production.selectedVoiceId || detail.config.voiceConfigJson.voiceId}
+                defaultStyle={detail.production.selectedStyle || detail.config.defaultStyle}
+                allowedStyles={detail.config.allowedStyles}
+                defaultFormat={detail.production.outputFormat || detail.config.defaultFormat || 'VIDEO'}
+                allowedFormats={detail.config.allowedFormats || ['VIDEO']}
+                isInternalProject={Boolean(project?.isInternal)}
+                avatarEnabled={Boolean(detail.config.avatarEnabled)}
+                allowInternalCartoonAvatar={Boolean(detail.config.allowInternalCartoonAvatar)}
+                allowHeygenRealistic={Boolean(detail.config.allowHeygenRealistic)}
+                defaultHeygenAvatarId={detail.config.heygenAvatarId ?? null}
+                autoDuckingDefault={detail.config.voiceConfigJson.autoDucking}
+                isScriptApproved={activeScript?.approvalStatus === 'APPROVED'}
+                canEdit={canEdit}
+                renderJobs={detail.renderJobs}
+                onRefresh={refresh}
+                onGoToApproval={() => setActiveStep(4)}
+              />
+            )}
+
+            {activeStep === 4 && (
+              <Step4ApproveExport
+                projectId={projectId}
+                productionId={productionId}
+                productionStatus={detail.production.status}
+                currentScriptVersionId={detail.production.currentScriptVersionId}
+                clientDriveFolderId={project?.clientDriveFolderId ?? null}
+                isInternalProject={Boolean(project?.isInternal)}
+                activeRenderJob={activeRenderJob}
+                finalApproval={finalApproval}
+                exportsList={detail.exports}
+                driveFolderId={driveFolderId}
+                canApproveFinal={canApprove}
+                canExport={canExport}
+                onRefresh={refresh}
+              />
+            )}
+
+            <CostDashboardCard projectId={projectId} productionId={productionId} />
+
+            <HistoryTimeline entries={detail.history} />
+          </div>
+        )}
+      </main>
+
+      <SecurityFooter />
+    </div>
+  );
+}

@@ -1,0 +1,19 @@
+{
+  "name": "lagos-video-studio",
+  "version": "2.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@lagos/shared && npm run build --workspace=@lagos/video-engine && npm run build --workspace=@lagos/api && npm run build --workspace=@lagos/web",
+    "dev:api": "npm run dev --workspace=@lagos/api",
+    "dev:web": "npm run dev --workspace=@lagos/web",
+    "seed": "npm run seed --workspace=@lagos/api",
+    "test": "npm test --workspace=@lagos/api"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

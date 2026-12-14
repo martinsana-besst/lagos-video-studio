@@ -1,0 +1,41 @@
+{
+  "name": "@lagos/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "seed": "tsx src/db/seed.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.777.0",
+    "@aws-sdk/s3-request-presigner": "^3.777.0",
+    "@electric-sql/pglite": "^0.2.17",
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/cors": "^11.0.0",
+    "@fastify/multipart": "^9.0.3",
+    "@lagos/shared": "*",
+    "@lagos/video-engine": "*",
+    "@remotion/bundler": "^4.0.280",
+    "@remotion/renderer": "^4.0.280",
+    "drizzle-orm": "^0.41.0",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.2.2",
+    "ffmpeg-static": "^5.2.0",
+    "jose": "^6.0.10",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.14.1",
+    "unpdf": "^0.12.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/pg": "^8.11.11",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}
