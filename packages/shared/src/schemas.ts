@@ -211,6 +211,7 @@ export const EnqueueRenderSchema = z.object({
   avatarPlacement: z.enum(AVATAR_PLACEMENTS).default('INTRO_OUTRO_ONLY'),
   lightPresenceMode: z.enum(LIGHT_PRESENCE_MODES).default('AUDIO_WAVE'),
   heygenAvatarId: z.string().max(120).optional(),
+  speechRate: z.number().min(0.75).max(1.5).optional(),
 });
 
 export const DeliverToClientSchema = z.object({
@@ -311,7 +312,8 @@ export const ScriptSceneSchema = z.object({
   narrationText: z.string().min(5),
   onScreenTitle: z.string().min(2),
   onScreenSubtitle: z.string().default(''),
-  durationSec: z.number().int().min(3).max(60),
+  durationSec: z.number().min(2).max(120),
+  speechRate: z.number().min(0.75).max(1.5).nullable().optional(),
   sourceCitation: z.string().min(2),
   lockedIndicators: z.array(LockedIndicatorRefSchema).default([]),
   visualData: z.record(z.unknown()).default({}),
@@ -328,6 +330,12 @@ export const CreateUserSchema = z.object({
 export const ManualScriptEditSchema = z.object({
   scenes: z.array(ScriptSceneSchema).min(1).max(20),
   changeSummary: z.string().min(3).max(240).optional(),
+  speechRate: z.number().min(0.75).max(1.5).optional(),
+});
+
+export const UpdateSpeechRateSchema = z.object({
+  speechRate: z.number().min(0.75).max(1.5),
+  sceneRates: z.record(z.string(), z.number().min(0.75).max(1.5).nullable()).optional(),
 });
 
 export const GenerateSeriesPackageSchema = z.object({
@@ -347,6 +355,7 @@ export const RenderSeriesPackageSchema = z.object({
   lightPresenceMode: z.enum(LIGHT_PRESENCE_MODES).default('AUDIO_WAVE'),
   autoDucking: z.boolean().default(true),
   heygenAvatarId: z.string().max(120).optional(),
+  speechRate: z.number().min(0.75).max(1.5).optional(),
 });
 
 export const BatchApproveSeriesSchema = z.object({

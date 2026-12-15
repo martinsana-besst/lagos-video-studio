@@ -6,18 +6,21 @@ interface SyncedCaptionsProps {
   narrationText: string;
   wordTimestamps: WordTimestamp[];
   isLightTheme: boolean;
+  sceneDurationInFrames?: number;
 }
 
 export const SyncedCaptions: React.FC<SyncedCaptionsProps> = ({
   narrationText,
   wordTimestamps,
   isLightTheme,
+  sceneDurationInFrames,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const currentSec = frame / fps;
+  const fallbackNarrationSec = Math.max(2, (sceneDurationInFrames ?? 180) / fps - 0.4);
 
-  // Build chunks of 8 words so subtitles remain compact and legible
+  // Build chunks of 9 words so subtitles remain compact and synced across the spoken scene duration
   const words =
     wordTimestamps.length > 0
       ? wordTimestamps
@@ -25,15 +28,18 @@ export const SyncedCaptions: React.FC<SyncedCaptionsProps> = ({
           .split(/\s+/)
           .filter(Boolean)
           .map((w, i, arr) => {
-            const perWord = Math.max(0.25, 10 / Math.max(arr.length, 1));
+            const perWord = Math.max(0.16, fallbackNarrationSec / Math.max(arr.length, 1));
             return { word: w, startSec: i * perWord, endSec: (i + 1) * perWord };
           });
 
   const chunkSize = 9;
-  const activeWordIdx = Math.max(
-    0,
-    words.findIndex((w) => currentSec >= w.startSec && currentSec <= w.endSec + 0.25),
-  );
+  const foundIdx = words.findIndex((w) => currentSec >= w.startSec && currentSec <= w.endSec + 0.25);
+  const activeWordIdx =
+    foundIdx >= 0
+      ? foundIdx
+      : currentSec > (words[words.length - 1]?.endSec ?? 0)
+        ? Math.max(0, words.length - 1)
+        : 0;
   const chunkIndex = Math.floor(activeWordIdx / chunkSize);
   const visibleChunk = words.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize);
 
@@ -72,7 +78,7 @@ export const SyncedCaptions: React.FC<SyncedCaptionsProps> = ({
             <span
               key={`${item.word}-${idx}`}
               style={{
-                color: isCurrent ? '#00D2D3' : '#FFFFFF',
+                color: isCurrent ? '#00E5FF' : '#FFFFFF',
                 marginRight: 8,
               }}
             >

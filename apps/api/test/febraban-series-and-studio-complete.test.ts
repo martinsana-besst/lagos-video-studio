@@ -6,7 +6,7 @@ import { applyPtBrPronunciation } from '@lagos/shared';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createDatabase, type DatabaseHandle } from '../src/db/client.js';
-import { runSeed, type SeededContext } from '../src/db/seed.js';
+import { OFFICIAL_LAGOS_TEAM, runSeed, type SeededContext } from '../src/db/seed.js';
 import {
   SimulatorVideoRendererProvider,
   type VideoRendererProvider,
@@ -198,56 +198,10 @@ describe('Requisitos Completos FEBRABAN v1.2 + LAGOS Studio', () => {
     expect(genRes.statusCode).toBe(201);
     const v1 = genRes.json().scriptVersion;
 
-    // RF-N06: Edição manual (Versão RIC) começa pausada por padrão -> 403 MANUAL_RIC_MODE_PAUSED
+    // Edição direta de cenas e duração liberada para o analista (preservando travas na fonte)
     const editedScenes = v1.scenesJson.map((s: any, idx: number) =>
       idx === 0 ? { ...s, onScreenTitle: 'Título Editado Manualmente', durationSec: 12 } : s,
     );
-    const blockedManualRes = await app.inject({
-      method: 'PUT',
-      url: `/api/projects/${seeded.febrabanProjectId}/productions/${baseProdId}/scripts/manual-edit`,
-      headers: { authorization: `Bearer ${analistaToken}` },
-      payload: {
-        scenes: editedScenes,
-        changeSummary: 'Tentativa com RIC pausado',
-      },
-    });
-    expect(blockedManualRes.statusCode).toBe(403);
-    expect(blockedManualRes.json().code).toBe('MANUAL_RIC_MODE_PAUSED');
-
-    // Admin ativa Modo RIC Manual em Configurações (RF-N06)
-    const cfgRes = await app.inject({
-      method: 'GET',
-      url: `/api/projects/${seeded.febrabanProjectId}`,
-      headers: { authorization: `Bearer ${adminToken}` },
-    });
-    const curCfg = cfgRes.json().config;
-    const enableRicRes = await app.inject({
-      method: 'PUT',
-      url: `/api/projects/${seeded.febrabanProjectId}/config`,
-      headers: { authorization: `Bearer ${adminToken}` },
-      payload: {
-        brandKit: curCfg.brandKitJson,
-        enabledPeriodicities: curCfg.enabledPeriodicities,
-        defaultPeriodicity: curCfg.defaultPeriodicity,
-        allowedStyles: curCfg.allowedStyles,
-        defaultStyle: curCfg.defaultStyle,
-        allowedFormats: curCfg.allowedFormats,
-        defaultFormat: curCfg.defaultFormat,
-        defaultAspectRatio: curCfg.defaultAspectRatio,
-        voiceConfig: curCfg.voiceConfigJson,
-        validationRules: curCfg.validationRulesJson,
-        avatarEnabled: curCfg.avatarEnabled,
-        allowInternalCartoonAvatar: curCfg.allowInternalCartoonAvatar,
-        allowHeygenRealistic: curCfg.allowHeygenRealistic,
-        editingMode: 'MANUAL_RIC',
-        ricModePaused: false,
-        clientDirectLoginEnabled: true,
-        incompletePeriodPolicy: curCfg.incompletePeriodPolicy,
-      },
-    });
-    expect(enableRicRes.statusCode).toBe(200);
-
-    // Agora a edição direta de cenas e duração (RF-R04 / RF-V02) é permitida
     const manualEditRes = await app.inject({
       method: 'PUT',
       url: `/api/projects/${seeded.febrabanProjectId}/productions/${baseProdId}/scripts/manual-edit`,
@@ -263,6 +217,31 @@ describe('Requisitos Completos FEBRABAN v1.2 + LAGOS Studio', () => {
     expect(v2.origin).toBe('MANUAL_EDIT');
     expect(v2.scenesJson[0].onScreenTitle).toBe('Título Editado Manualmente');
     expect(v2.scenesJson[1].lockedIndicators[0].valueText).toBe('1.240');
+
+    // Aprovador não pode limpar roteiro; Analista pode limpar e regenerar
+    const clearForbidden = await app.inject({
+      method: 'DELETE',
+      url: `/api/projects/${seeded.febrabanProjectId}/productions/${baseProdId}/scripts`,
+      headers: { authorization: `Bearer ${aprovadorToken}` },
+    });
+    expect(clearForbidden.statusCode).toBe(403);
+
+    const clearRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/projects/${seeded.febrabanProjectId}/productions/${baseProdId}/scripts`,
+      headers: { authorization: `Bearer ${analistaToken}` },
+    });
+    expect(clearRes.statusCode).toBe(200);
+    expect(clearRes.json().cleared).toBe(true);
+
+    // Regenera v1 para continuar o fluxo da série modular
+    const regenRes = await app.inject({
+      method: 'POST',
+      url: `/api/projects/${seeded.febrabanProjectId}/productions/${baseProdId}/generate-script`,
+      headers: { authorization: `Bearer ${analistaToken}` },
+      payload: { confirmIncomplete: true, justification: 'Base consolidada após limpeza de roteiro' },
+    });
+    expect(regenRes.statusCode).toBe(201);
 
     // Gerar pacote modular de 5 vídeos (RF-04 / RF-R03)
     const seriesRes = await app.inject({
@@ -378,6 +357,12 @@ describe('Requisitos Completos FEBRABAN v1.2 + LAGOS Studio', () => {
     expect(clientSergipe.statusCode).toBe(403);
 
     // Desativar login direto do cliente bloqueia acesso (RF-N05)
+    const curProjRes = await app.inject({
+      method: 'GET',
+      url: `/api/projects/${seeded.febrabanProjectId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    const curCfg = curProjRes.json().config;
     const disableClientRes = await app.inject({
       method: 'PUT',
       url: `/api/projects/${seeded.febrabanProjectId}/config`,
@@ -457,5 +442,76 @@ describe('Requisitos Completos FEBRABAN v1.2 + LAGOS Studio', () => {
     expect(res.durationSec).toBe(6);
     expect(res.mp4Buffer.toString('ascii', 4, 8)).toBe('ftyp');
     expect(res.mp4Buffer.toString('utf8')).toContain('LAGOS');
+  });
+
+  it('cadastra os 13 integrantes oficiais da Lagos sem Dandara e garante acesso ADMIN_LAGOS completo nos 6 contextos', async () => {
+    expect(OFFICIAL_LAGOS_TEAM.length).toBe(13);
+
+    const adminUsersRes = await app.inject({
+      method: 'GET',
+      url: '/api/admin/users',
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(adminUsersRes.statusCode).toBe(200);
+    const activeUsers = adminUsersRes.json().users as Array<{
+      name: string;
+      email: string;
+      globalRole: string;
+      displayRole: string;
+    }>;
+    expect(activeUsers.some((u) => /dandara/i.test(u.name) || /dandara/i.test(u.email))).toBe(false);
+
+    // Todos os 13 oficiais fazem login com sucesso
+    for (const member of OFFICIAL_LAGOS_TEAM) {
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { email: member.email, password: 'Senha@123' },
+      });
+      expect(loginRes.statusCode).toBe(200);
+      const token = loginRes.json().token as string;
+
+      // Todos possuem acesso aos 6 contextos
+      const projRes = await app.inject({
+        method: 'GET',
+        url: '/api/projects',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(projRes.statusCode).toBe(200);
+      expect(projRes.json().projects.length).toBeGreaterThanOrEqual(6);
+
+      if (member.tag === 'ADMIN_LAGOS') {
+        expect(loginRes.json().user.globalRole).toBe('ADMIN_LAGOS');
+        // Todos os 5 ADMIN_LAGOS podem configurar a pasta única do Drive
+        const driveRes = await app.inject({
+          method: 'PUT',
+          url: '/api/system/settings',
+          headers: { authorization: `Bearer ${token}` },
+          payload: {
+            driveExportFolderId: '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5',
+            driveExportFolderName: 'Lagos · Pasta Raiz Oficial no Drive',
+          },
+        });
+        expect(driveRes.statusCode).toBe(200);
+      }
+    }
+
+    // Ítalo (GESTAO_PROJETOS) também configura a pasta única do Drive
+    const italoLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: 'italo@lagos.studio', password: 'Senha@123' },
+    });
+    expect(italoLogin.json().user.globalRole).toBe('GESTAO_PROJETOS');
+    const italoDrive = await app.inject({
+      method: 'PUT',
+      url: '/api/system/settings',
+      headers: { authorization: `Bearer ${italoLogin.json().token}` },
+      payload: {
+        driveExportFolderId: '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5',
+        driveExportFolderName: 'Lagos · Pasta Raiz Oficial no Drive',
+      },
+    });
+    expect(italoDrive.statusCode).toBe(200);
   });
 });

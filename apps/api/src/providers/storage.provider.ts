@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -20,6 +22,8 @@ export interface StorageProvider {
     contentType: string;
   }): Promise<{ key: string }>;
   getObjectBuffer(projectId: string, key: string): Promise<Buffer>;
+  deleteObject(projectId: string, key: string): Promise<boolean>;
+  deleteProductionObjects(projectId: string, productionId: string): Promise<number>;
   getPresignedReadUrl(projectId: string, key: string, baseUrl: string): Promise<string>;
   verifyLocalUrl(key: string, expiresAtMs: number, sig: string): boolean;
 }
@@ -62,6 +66,28 @@ export class LocalS3CompatibleAdapter implements StorageProvider {
       throw new Error(`STORAGE_NOT_FOUND: ${key}`);
     }
     return fs.readFileSync(fullPath);
+  }
+
+  async deleteObject(projectId: string, key: string): Promise<boolean> {
+    assertKeyBelongsToProject(projectId, key);
+    const fullPath = path.join(this.rootDir, ...key.split('/'));
+    if (!fs.existsSync(fullPath)) return false;
+    fs.rmSync(fullPath, { force: true });
+    return true;
+  }
+
+  async deleteProductionObjects(projectId: string, productionId: string): Promise<number> {
+    const categories: StorageCategory[] = ['pdfs', 'audio', 'renders', 'spreadsheets'];
+    let removed = 0;
+    for (const category of categories) {
+      const dir = path.join(this.rootDir, 'projects', projectId, category, productionId);
+      if (fs.existsSync(dir)) {
+        const entries = fs.readdirSync(dir);
+        removed += entries.length;
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    return removed;
   }
 
   async getPresignedReadUrl(projectId: string, key: string, baseUrl: string): Promise<string> {
@@ -131,6 +157,38 @@ export class S3StorageAdapter implements StorageProvider {
       chunks.push(chunk);
     }
     return Buffer.concat(chunks);
+  }
+
+  async deleteObject(projectId: string, key: string): Promise<boolean> {
+    assertKeyBelongsToProject(projectId, key);
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+      }),
+    );
+    return true;
+  }
+
+  async deleteProductionObjects(projectId: string, productionId: string): Promise<number> {
+    const categories: StorageCategory[] = ['pdfs', 'audio', 'renders', 'spreadsheets'];
+    let removed = 0;
+    for (const category of categories) {
+      const prefix = `projects/${projectId}/${category}/${productionId}/`;
+      const listed = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+        }),
+      );
+      for (const obj of listed.Contents ?? []) {
+        if (obj.Key) {
+          await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: obj.Key }));
+          removed += 1;
+        }
+      }
+    }
+    return removed;
   }
 
   async getPresignedReadUrl(projectId: string, key: string): Promise<string> {

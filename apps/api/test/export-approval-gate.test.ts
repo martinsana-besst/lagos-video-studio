@@ -164,7 +164,7 @@ describe('Bloqueio de exportação sem aprovação final e regras de governança
     expect(blockedExport.json().code).toBe('EXPORT_REQUIRES_FINAL_APPROVAL');
 
     // Nenhum arquivo no outbox do Drive
-    const driveOutboxDir = path.join(tmpDir, 'drive', '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe');
+    const driveOutboxDir = path.join(tmpDir, 'drive', '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5');
     expect(fs.existsSync(driveOutboxDir)).toBe(false);
 
     // Analista não pode aprovar vídeo final
@@ -198,7 +198,9 @@ describe('Bloqueio de exportação sem aprovação final e regras de governança
       headers: { authorization: `Bearer ${analistaToken}` },
     });
     expect(exportOk.statusCode).toBe(201);
-    expect(exportOk.json().exportRecord.driveFolderId).toBe('1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe');
+    expect(exportOk.json().exportRecord.driveFolderId).toBe(
+      '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5/FEBRABAN',
+    );
 
     // Se analista editar o roteiro por prompt (v2), a aprovação anterior é invalidada e exportação volta a ser bloqueada!
     const editPrompt = await app.inject({

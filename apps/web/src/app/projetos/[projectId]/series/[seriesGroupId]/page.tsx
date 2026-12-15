@@ -29,6 +29,8 @@ import {
 } from '@lagos/shared';
 import { apiFetch, ApiError, withAuthQuery } from '@/lib/api';
 import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+import { useLanguage } from '@/components/LanguageProvider';
+import { formatSceneType, formatStatus } from '@/lib/i18n';
 
 interface SeriesVideoItem {
   production: {
@@ -80,6 +82,7 @@ export default function SeriesPackagePage({
 }) {
   const { projectId, seriesGroupId } = use(params);
   const router = useRouter();
+  const { lang } = useLanguage();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [data, setData] = useState<SeriesDetailPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -150,7 +153,7 @@ export default function SeriesPackagePage({
       await apiFetch(`/api/projects/${projectId}/series/${seriesGroupId}/approve-all-scripts`, {
         method: 'POST',
       });
-      setMsg('Todos os 5 roteiros do pacote foram aprovados para renderização (RF-05).');
+      setMsg(lang === 'en' ? 'All 5 scripts in this series were approved for rendering.' : 'Todos os 5 roteiros do pacote foram aprovados para renderização.');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao aprovar roteiros');
@@ -178,7 +181,7 @@ export default function SeriesPackagePage({
           autoDucking,
         }),
       });
-      setMsg('Pacote de 5 vídeos enviado para a fila de renderização (RF-07).');
+      setMsg(lang === 'en' ? '5-video series queued for rendering.' : 'Pacote de 5 vídeos enviado para a fila de renderização.');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao enfileirar renderização em lote');
@@ -202,7 +205,7 @@ export default function SeriesPackagePage({
           },
         }),
       });
-      setMsg('Aprovação final em lote concluída para os 5 vídeos da série (RF-08)!');
+      setMsg(lang === 'en' ? 'Batch final approval completed for all 5 videos in the series!' : 'Aprovação final em lote concluída para os 5 vídeos da série!');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro na aprovação final em lote');
@@ -238,9 +241,9 @@ export default function SeriesPackagePage({
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Voltar ao contexto {data.project.name}
             </Link>
-            <h1 className="font-display text-3xl font-bold text-lagos-navy flex items-center gap-2.5">
+            <h1 className="font-display text-3xl font-bold text-lagos-navy dark:text-[#F8FAFC] flex items-center gap-2.5">
               <Layers className="w-7 h-7 text-lagos-cyan" />
-              Série Modular · {data.videos.length} Vídeos Executivos (RF-04 a RF-08)
+              {lang === 'en' ? `Modular Series · ${data.videos.length} Executive Videos` : `Série Modular · ${data.videos.length} Vídeos Executivos`}
             </h1>
             <p className="text-sm text-slate-500">
               Mesma base validada dividida em 1 vídeo de Resumo Geral + 4 vídeos temáticos de aprofundamento.
@@ -263,11 +266,13 @@ export default function SeriesPackagePage({
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="font-display font-bold text-lg text-slate-900">
-                Configuração de Renderização do Pacote (RF-05 / RF-06 / RF-E02)
+              <h2 className="font-display font-bold text-lg text-slate-900 dark:text-[#F8FAFC]">
+                {lang === 'en' ? 'Series Render Settings' : 'Configuração de Renderização do Pacote'}
               </h2>
-              <p className="text-xs text-slate-500">
-                Escolha entre Versão A (PPT Animado + Locução + Presença Leve) ou Versão B (+ Avatar), proporção e estilo.
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                {lang === 'en'
+                  ? 'Choose Version A (Animated Slides + Voice) or Version B (+ Avatar), aspect ratio, and visual style.'
+                  : 'Escolha entre Versão A (PPT Animado + Locução + Presença Leve) ou Versão B (+ Avatar), proporção e estilo.'}
               </p>
             </div>
             {!allScriptsApproved && (
@@ -278,7 +283,7 @@ export default function SeriesPackagePage({
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                Aprovar Todos os 5 Roteiros (RF-05)
+                {lang === 'en' ? 'Approve All 5 Scripts' : 'Aprovar Todos os 5 Roteiros'}
               </button>
             )}
           </div>
@@ -315,7 +320,7 @@ export default function SeriesPackagePage({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Proporção / Resolução (RF-E02)
+                {lang === 'en' ? 'Aspect Ratio / Resolution' : 'Proporção / Resolução'}
               </label>
               <select
                 value={aspectRatio}
@@ -455,8 +460,8 @@ export default function SeriesPackagePage({
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-lagos-navy">
-                    {v.production.status}
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-[#1E293B] text-lagos-navy dark:text-[#38BDF8]">
+                    {formatStatus(v.production.status, lang)}
                   </span>
                   <Link
                     href={`/projetos/${projectId}/producoes/${v.production.id}`}
@@ -476,7 +481,7 @@ export default function SeriesPackagePage({
                     >
                       <div className="font-semibold text-slate-800 flex justify-between">
                         <span>
-                          {String(sc.sceneNumber).padStart(2, '0')} · {sc.title} ({sc.sceneType})
+                          {String(sc.sceneNumber).padStart(2, '0')} · {sc.title} ({formatSceneType(sc.sceneType, lang)})
                         </span>
                         <span className="text-slate-400">{sc.durationSec}s</span>
                       </div>
@@ -489,8 +494,8 @@ export default function SeriesPackagePage({
               {v.latestRenderJob && (
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div className="flex justify-between text-xs">
-                    <span className="font-semibold text-slate-700">
-                      Render: {v.latestRenderJob.status} ({v.latestRenderJob.progress}%)
+                    <span className="font-semibold text-slate-700 dark:text-[#CBD5E1]">
+                      {formatStatus(v.latestRenderJob.status, lang)} ({v.latestRenderJob.progress}%)
                     </span>
                     <span className="text-slate-400">{v.latestRenderJob.resolution}</span>
                   </div>
@@ -517,11 +522,11 @@ export default function SeriesPackagePage({
           ))}
         </div>
 
-        {/* RF-08: Aprovação Final em Lote */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2 font-display font-bold text-lg text-lagos-navy">
+        {/* Aprovação Final em Lote */}
+        <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2 font-display font-bold text-lg text-lagos-navy dark:text-[#F8FAFC]">
             <ShieldCheck className="w-5 h-5 text-lagos-cyan" />
-            Pré-visualização e Aprovação Final em Lote (RF-08)
+            {lang === 'en' ? 'Preview & Batch Final Approval' : 'Pré-visualização e Aprovação Final em Lote'}
           </div>
 
           {allFinalApproved ? (
@@ -564,8 +569,8 @@ export default function SeriesPackagePage({
               >
                 <CheckCircle2 className="w-4 h-4" />
                 {allRendered
-                  ? 'Aprovar Pacote Completo (5 Vídeos) · RF-08'
-                  : 'Conclua a renderização dos 5 vídeos para liberar a aprovação em lote'}
+                  ? (lang === 'en' ? 'Approve Full Series (5 Videos)' : 'Aprovar Pacote Completo (5 Vídeos)')
+                  : (lang === 'en' ? 'Finish rendering all 5 videos to unlock batch approval' : 'Conclua a renderização dos 5 vídeos para liberar a aprovação em lote')}
               </button>
             </div>
           )}

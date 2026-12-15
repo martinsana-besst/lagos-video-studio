@@ -3,7 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import {
   assertAvatarAllowedForProject,
   assertDualBranding,
+  canDeleteProduction,
   canEditProduction,
+  clampSpeechRate,
   EnqueueRenderSchema,
   isGlobalAdmin,
 } from '@lagos/shared';
@@ -42,8 +44,9 @@ export function registerStudioRoutes(
     '/api/projects/:projectId/voice-preview',
     { preHandler: [requireAuth, requireProjectAccess] },
     async (request, reply) => {
-      const body = (request.body || {}) as { voiceId?: string; text?: string };
+      const body = (request.body || {}) as { voiceId?: string; text?: string; speed?: number };
       const voiceId = body.voiceId || 'EXAVITQu4vr4xnSDxMaL';
+      const speed = clampSpeechRate(body.speed);
       const text =
         body.text ||
         'Olá. Este é o resumo executivo mensal validado pela Lagos Data Intelligence.';
@@ -52,10 +55,13 @@ export function registerStudioRoutes(
         text,
         voiceId,
         durationHintSec: 4,
+        speed,
       });
 
       return reply
         .header('Content-Type', result.contentType)
+        .header('X-TTS-Provider', result.providerName)
+        .header('X-TTS-Speed', speed.toFixed(2))
         .send(result.audioBuffer);
     },
   );
@@ -126,6 +132,10 @@ export function registerStudioRoutes(
           return { error: 'STYLE_NOT_ALLOWED' as const };
         }
 
+        const effectiveSpeechRate = clampSpeechRate(
+          parsed.data.speechRate ?? production.speechRate ?? 1.0,
+        );
+
         const [job] = await tx
           .insert(renderJobs)
           .values({
@@ -138,6 +148,7 @@ export function registerStudioRoutes(
             aspectRatio: parsed.data.aspectRatio,
             renderVersion: parsed.data.renderVersion,
             autoDucking: parsed.data.autoDucking,
+            speechRate: effectiveSpeechRate,
             avatarMode: parsed.data.avatarMode,
             avatarPlacement: parsed.data.avatarPlacement,
             lightPresenceMode: parsed.data.lightPresenceMode,
@@ -157,6 +168,7 @@ export function registerStudioRoutes(
             selectedVoiceId: parsed.data.voiceId,
             selectedStyle: parsed.data.visualStyle,
             outputFormat: parsed.data.outputFormat,
+            speechRate: effectiveSpeechRate,
             avatarMode: parsed.data.avatarMode,
             currentRenderJobId: job.id,
             updatedAt: new Date(),
@@ -167,12 +179,13 @@ export function registerStudioRoutes(
           projectId: project.id,
           productionId,
           actionType: 'RENDER_QUEUED',
-          summary: `Renderização ${parsed.data.outputFormat} v${script.versionNumber} enfileirada (${parsed.data.visualStyle} · avatar ${parsed.data.avatarMode})`,
+          summary: `Renderização ${parsed.data.outputFormat} v${script.versionNumber} enfileirada (${parsed.data.visualStyle} · ${effectiveSpeechRate.toFixed(2)}x · avatar ${parsed.data.avatarMode})`,
           details: {
             renderJobId: job.id,
             voiceId: parsed.data.voiceId,
             visualStyle: parsed.data.visualStyle,
             outputFormat: parsed.data.outputFormat,
+            speechRate: effectiveSpeechRate,
             avatarMode: parsed.data.avatarMode,
           },
           actor: user,
@@ -272,11 +285,216 @@ export function registerStudioRoutes(
             ? 'audio/wav'
             : 'video/mp4';
 
+      const total = buf.length;
+      const rangeHeader = request.headers.range;
+      if (rangeHeader && typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+        const [rawStart, rawEnd] = rangeHeader.replace('bytes=', '').split('-');
+        const start = rawStart ? Number.parseInt(rawStart, 10) : 0;
+        const end = rawEnd ? Math.min(total - 1, Number.parseInt(rawEnd, 10)) : total - 1;
+        if (!Number.isNaN(start) && !Number.isNaN(end) && start >= 0 && end >= start && start < total) {
+          const chunk = buf.subarray(start, end + 1);
+          return reply
+            .status(206)
+            .header('Content-Type', contentType)
+            .header('Content-Range', `bytes ${start}-${end}/${total}`)
+            .header('Accept-Ranges', 'bytes')
+            .header('Content-Length', chunk.length)
+            .send(chunk);
+        }
+      }
+
       return reply
         .header('Content-Type', contentType)
-        .header('Content-Length', buf.length)
+        .header('Content-Length', total)
         .header('Accept-Ranges', 'bytes')
         .send(buf);
+    },
+  );
+
+  // Sincronização de Legendas (.vtt / .srt) calculadas exatamente pelos offsets reais da narração de cada cena
+  app.get(
+    '/api/projects/:projectId/productions/:productionId/captions.vtt',
+    { preHandler: [requireAuth, requireProjectAccess] },
+    async (request, reply) => {
+      const { project } = request.projectAccess!;
+      const { productionId } = request.params as { productionId: string };
+      const query = (request.query || {}) as { format?: string };
+      const isSrt = query.format?.toLowerCase() === 'srt';
+
+      const data = await withProjectContext(db, project.id, async (tx) => {
+        const [prod] = await tx
+          .select()
+          .from(productions)
+          .where(eq(productions.id, productionId))
+          .limit(1);
+        if (!prod) return null;
+
+        const [rj] = prod.currentRenderJobId
+          ? await tx
+              .select()
+              .from(renderJobs)
+              .where(eq(renderJobs.id, prod.currentRenderJobId))
+              .limit(1)
+          : [];
+        const [sv] = prod.currentScriptVersionId
+          ? await tx
+              .select()
+              .from(scriptVersions)
+              .where(eq(scriptVersions.id, prod.currentScriptVersionId))
+              .limit(1)
+          : [];
+        return { prod, rj: rj ?? null, sv: sv ?? null };
+      });
+
+      if (!data) {
+        return reply.status(404).send({ code: 'PRODUCTION_NOT_FOUND', message: 'Produção não encontrada.' });
+      }
+
+      const formatTs = (totalSec: number, srt = false) => {
+        const ms = Math.max(0, Math.round(totalSec * 1000));
+        const h = Math.floor(ms / 3_600_000);
+        const m = Math.floor((ms % 3_600_000) / 60_000);
+        const s = Math.floor((ms % 60_000) / 1000);
+        const rem = ms % 1000;
+        const sep = srt ? ',' : '.';
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}${sep}${String(rem).padStart(3, '0')}`;
+      };
+
+      const tracks = (data.rj?.audioTracksJson ?? []) as Array<{
+        sceneNumber: number;
+        durationSec: number;
+        sceneDurationSec?: number;
+        wordTimestamps?: Array<{ word: string; startSec: number; endSec: number }>;
+      }>;
+      const scenes = data.sv?.scenesJson ?? [];
+
+      const cues: Array<{ start: number; end: number; text: string }> = [];
+      let cursorSec = 0;
+
+      for (const scene of scenes) {
+        const track = tracks.find((t) => t.sceneNumber === scene.sceneNumber);
+        const sceneDuration = Math.max(
+          1,
+          Number((track?.sceneDurationSec ?? (track ? track.durationSec + 0.4 : scene.durationSec)).toFixed(2)),
+        );
+        const words =
+          track?.wordTimestamps && track.wordTimestamps.length > 0
+            ? track.wordTimestamps
+            : scene.narrationText
+                .split(/\s+/)
+                .filter(Boolean)
+                .map((w, idx, arr) => {
+                  const per = Math.max(0.2, (sceneDuration - 0.4) / Math.max(1, arr.length));
+                  return { word: w, startSec: idx * per, endSec: (idx + 1) * per };
+                });
+
+        const chunkSize = 10;
+        for (let i = 0; i < words.length; i += chunkSize) {
+          const chunk = words.slice(i, i + chunkSize);
+          const relStart = chunk[0].startSec;
+          const relEnd = Math.min(sceneDuration, chunk[chunk.length - 1].endSec + 0.15);
+          cues.push({
+            start: cursorSec + relStart,
+            end: Math.max(cursorSec + relStart + 0.3, cursorSec + relEnd),
+            text: chunk.map((c) => c.word).join(' '),
+          });
+        }
+
+        cursorSec += sceneDuration;
+      }
+
+      const body = isSrt
+        ? cues
+            .map(
+              (c, idx) =>
+                `${idx + 1}\n${formatTs(c.start, true)} --> ${formatTs(c.end, true)}\n${c.text}\n`,
+            )
+            .join('\n')
+        : `WEBVTT\n\n${cues
+            .map((c) => `${formatTs(c.start)} --> ${formatTs(c.end)}\n${c.text}\n`)
+            .join('\n')}`;
+
+      return reply
+        .header('Content-Type', isSrt ? 'application/x-subrip; charset=utf-8' : 'text/vtt; charset=utf-8')
+        .send(body);
+    },
+  );
+
+  // Descartar apenas o vídeo renderizado (mantendo o roteiro e os dados para gerar nova versão)
+  app.delete(
+    '/api/projects/:projectId/productions/:productionId/render-jobs/:renderJobId',
+    { preHandler: [requireAuth, requireProjectAccess] },
+    async (request, reply) => {
+      const user = request.authUser!;
+      const { project, projectRole } = request.projectAccess!;
+      const { productionId, renderJobId } = request.params as {
+        productionId: string;
+        renderJobId: string;
+      };
+
+      if (!canDeleteProduction(user, projectRole)) {
+        return reply.status(403).send({
+          code: 'FORBIDDEN_DISCARD_RENDER',
+          message: 'Sem permissão para descartar vídeo renderizado.',
+        });
+      }
+
+      const job = await withProjectContext(db, project.id, async (tx) => {
+        const [rj] = await tx
+          .select()
+          .from(renderJobs)
+          .where(eq(renderJobs.id, renderJobId))
+          .limit(1);
+        if (!rj || rj.productionId !== productionId) return null;
+        return rj;
+      });
+
+      if (!job) {
+        return reply.status(404).send({ code: 'RENDER_JOB_NOT_FOUND', message: 'Renderização não encontrada.' });
+      }
+
+      let removedCount = 0;
+      if (job.outputVideoStorageKey) {
+        try {
+          if (await deps.storage.deleteObject(project.id, job.outputVideoStorageKey)) removedCount += 1;
+        } catch {
+          // ignora caso já tenha sido removido
+        }
+      }
+      for (const track of job.audioTracksJson ?? []) {
+        if (track.storageKey) {
+          try {
+            if (await deps.storage.deleteObject(project.id, track.storageKey)) removedCount += 1;
+          } catch {
+            // ignora
+          }
+        }
+      }
+
+      await withProjectContext(db, project.id, async (tx) => {
+        await tx
+          .update(productions)
+          .set({
+            currentRenderJobId: null,
+            status: 'SCRIPT_APPROVED',
+            updatedAt: new Date(),
+          })
+          .where(eq(productions.id, productionId));
+
+        await tx.delete(renderJobs).where(eq(renderJobs.id, renderJobId));
+
+        await recordHistory(tx, {
+          projectId: project.id,
+          productionId,
+          actionType: 'RENDER_DISCARDED',
+          summary: `Vídeo renderizado (${renderJobId.slice(0, 8)}) descartado por ${user.name} (${removedCount} arquivo(s) removidos)`,
+          details: { renderJobId, removedCount },
+          actor: user,
+          actorProjectRole: projectRole,
+        });
+      });
+
+      return reply.send({ discarded: true, renderJobId, removedCount });
     },
   );
 

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { GitCompare } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
+import { useLanguage } from './LanguageProvider';
 
 interface SceneDiff {
   sceneNumber: number;
@@ -26,6 +27,13 @@ interface CompareResult {
   scenes: SceneDiff[];
 }
 
+const DIFF_LABELS: Record<SceneDiff['status'], { pt: string; en: string }> = {
+  UNCHANGED: { pt: 'Sem alteração', en: 'Unchanged' },
+  MODIFIED: { pt: 'Alterada', en: 'Modified' },
+  ADDED: { pt: 'Adicionada', en: 'Added' },
+  REMOVED: { pt: 'Removida', en: 'Removed' },
+};
+
 export function VersionComparePanel({
   projectId,
   productionId,
@@ -35,6 +43,7 @@ export function VersionComparePanel({
   productionId: string;
   versions: Array<{ id: string; versionNumber: number; changeSummary: string }>;
 }) {
+  const { lang, t } = useLanguage();
   const sorted = [...versions].sort((a, b) => a.versionNumber - b.versionNumber);
   const [fromVer, setFromVer] = useState<number>(sorted[0]?.versionNumber ?? 1);
   const [toVer, setToVer] = useState<number>(
@@ -55,34 +64,38 @@ export function VersionComparePanel({
       );
       setDiff(res.comparison);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao comparar versões');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'en'
+            ? 'Error comparing versions'
+            : 'Erro ao comparar versões',
+      );
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+    <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-display font-bold text-lagos-navy text-sm flex items-center gap-2">
+          <h3 className="font-display font-bold text-lagos-navy dark:text-lagos-cyan text-sm flex items-center gap-2">
             <GitCompare className="w-4 h-4 text-lagos-cyan" />
-            Comparar Versões do Roteiro / Vídeo (RF-V06)
+            {t.compareTitle}
           </h3>
-          <p className="text-xs text-slate-500">
-            Visualize alterações cena a cena entre versões editadas por prompt.
-          </p>
+          <p className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.compareSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={fromVer}
             onChange={(e) => setFromVer(Number(e.target.value))}
-            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+            className="rounded-lg border border-slate-200 dark:border-[#2D3748] px-2.5 py-1.5 text-xs bg-white dark:bg-[#090D16]"
           >
             {sorted.map((v) => (
               <option key={v.id} value={v.versionNumber}>
-                v{v.versionNumber} (Base)
+                v{v.versionNumber} ({lang === 'en' ? 'Base' : 'Base'})
               </option>
             ))}
           </select>
@@ -90,11 +103,11 @@ export function VersionComparePanel({
           <select
             value={toVer}
             onChange={(e) => setToVer(Number(e.target.value))}
-            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+            className="rounded-lg border border-slate-200 dark:border-[#2D3748] px-2.5 py-1.5 text-xs bg-white dark:bg-[#090D16]"
           >
             {sorted.map((v) => (
               <option key={v.id} value={v.versionNumber}>
-                v{v.versionNumber} (Nova)
+                v{v.versionNumber} ({lang === 'en' ? 'New' : 'Nova'})
               </option>
             ))}
           </select>
@@ -102,9 +115,9 @@ export function VersionComparePanel({
             type="button"
             disabled={busy}
             onClick={handleCompare}
-            className="rounded-lg bg-lagos-navy text-white px-3 py-1.5 text-xs font-semibold hover:bg-lagos-navyDark disabled:opacity-50"
+            className="rounded-lg bg-lagos-navy hover:bg-lagos-deep text-white px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
           >
-            {busy ? 'Comparando...' : 'Comparar'}
+            {busy ? t.comparingBtn : t.compareBtn}
           </button>
         </div>
       </div>
@@ -117,13 +130,15 @@ export function VersionComparePanel({
 
       {diff && (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2">
-            <span>
+          <div className="flex items-center justify-between text-xs bg-slate-50 dark:bg-[#1E293B] border border-slate-200 dark:border-[#2D3748] rounded-xl px-3 py-2">
+            <span className="text-slate-700 dark:text-[#F8FAFC]">
               <strong>v{diff.fromVersionNumber}</strong> → <strong>v{diff.toVersionNumber}</strong> ·{' '}
-              {diff.changedScenesCount} cena(s) modificada(s)
+              {diff.changedScenesCount}{' '}
+              {lang === 'en' ? 'scene(s) modified' : 'cena(s) modificada(s)'}
             </span>
-            <span className="font-mono text-slate-600">
-              Delta duração: {diff.totalDurationDeltaSec >= 0 ? '+' : ''}
+            <span className="font-mono text-slate-600 dark:text-[#94A3B8]">
+              {lang === 'en' ? 'Duration delta' : 'Diferença de duração'}:{' '}
+              {diff.totalDurationDeltaSec >= 0 ? '+' : ''}
               {diff.totalDurationDeltaSec}s
             </span>
           </div>
@@ -134,26 +149,31 @@ export function VersionComparePanel({
                 key={scene.sceneNumber}
                 className={`rounded-xl border p-3 text-xs space-y-1.5 ${
                   scene.status === 'UNCHANGED'
-                    ? 'border-slate-100 bg-slate-50/50 text-slate-500'
-                    : 'border-amber-200 bg-amber-50/40 text-slate-800'
+                    ? 'border-slate-200 dark:border-[#2D3748] bg-slate-50 dark:bg-[#1E293B] text-slate-500 dark:text-[#94A3B8]'
+                    : 'border-amber-200 dark:border-amber-700/50 bg-amber-50/40 dark:bg-amber-950/30 text-slate-800 dark:text-[#F8FAFC]'
                 }`}
               >
                 <div className="flex items-center justify-between font-semibold">
                   <span>
-                    Cena {scene.sceneNumber}: {scene.titleAfter ?? scene.titleBefore}
+                    {lang === 'en' ? 'Scene' : 'Cena'} {scene.sceneNumber}:{' '}
+                    {scene.titleAfter ?? scene.titleBefore}
                   </span>
-                  <span className="uppercase text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200">
-                    {scene.status}
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#2D3748]">
+                    {DIFF_LABELS[scene.status]?.[lang] ?? scene.status}
                   </span>
                 </div>
                 {scene.narrationChanged && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-                    <div className="bg-rose-50/70 rounded p-2 border border-rose-100">
-                      <span className="text-[10px] font-bold text-rose-700 block">Antes:</span>
+                    <div className="bg-rose-50 dark:bg-rose-950/40 rounded p-2 border border-rose-200 dark:border-rose-800/60">
+                      <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 block">
+                        {t.before}:
+                      </span>
                       {scene.narrationBefore ?? '—'}
                     </div>
-                    <div className="bg-emerald-50/70 rounded p-2 border border-emerald-100">
-                      <span className="text-[10px] font-bold text-emerald-700 block">Depois:</span>
+                    <div className="bg-emerald-50 dark:bg-emerald-950/40 rounded p-2 border border-emerald-200 dark:border-emerald-800/60">
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 block">
+                        {t.after}:
+                      </span>
                       {scene.narrationAfter ?? '—'}
                     </div>
                   </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Cpu, DollarSign, Film, Mic, UserSquare2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { useLanguage } from './LanguageProvider';
 
 interface CostSummary {
   projectId: string;
@@ -25,12 +26,32 @@ interface CostSummary {
 
 const PROVIDER_META: Record<
   string,
-  { label: string; icon: typeof Cpu; accent: string }
+  { pt: string; en: string; icon: typeof Cpu; accent: string }
 > = {
-  AI_LLM: { label: 'IA & Roteirização', icon: Cpu, accent: 'text-indigo-600 bg-indigo-50' },
-  ELEVENLABS: { label: 'ElevenLabs TTS', icon: Mic, accent: 'text-cyan-700 bg-cyan-50' },
-  HEYGEN: { label: 'HeyGen Avatar', icon: UserSquare2, accent: 'text-amber-700 bg-amber-50' },
-  RENDERING: { label: 'Renderização', icon: Film, accent: 'text-emerald-700 bg-emerald-50' },
+  AI_LLM: {
+    pt: 'IA & Roteirização',
+    en: 'AI & Scripting',
+    icon: Cpu,
+    accent: 'text-indigo-600 bg-indigo-50 dark:bg-sky-950 dark:text-sky-300',
+  },
+  ELEVENLABS: {
+    pt: 'Narração Natural',
+    en: 'Natural Voiceover',
+    icon: Mic,
+    accent: 'text-cyan-700 bg-cyan-50 dark:bg-cyan-950 dark:text-cyan-300',
+  },
+  HEYGEN: {
+    pt: 'Apresentador Realista',
+    en: 'Realistic Avatar',
+    icon: UserSquare2,
+    accent: 'text-amber-700 bg-amber-50 dark:bg-amber-950 dark:text-amber-300',
+  },
+  RENDERING: {
+    pt: 'Renderização MP4',
+    en: 'MP4 Rendering',
+    icon: Film,
+    accent: 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-300',
+  },
 };
 
 export function CostDashboardCard({
@@ -40,6 +61,7 @@ export function CostDashboardCard({
   projectId: string;
   productionId?: string;
 }) {
+  const { lang, t } = useLanguage();
   const [summary, setSummary] = useState<CostSummary | null>(null);
 
   useEffect(() => {
@@ -52,19 +74,17 @@ export function CostDashboardCard({
   if (!summary) return null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+    <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-6 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-display font-bold text-lagos-navy flex items-center gap-2">
+          <h3 className="font-display font-bold text-lagos-navy dark:text-lagos-cyan flex items-center gap-2">
             <DollarSign className="w-4 h-4 text-lagos-cyan" />
-            Painel de Custos (RF-O04 · RNF-07)
+            {t.costsTitle}
           </h3>
-          <p className="text-xs text-slate-500">
-            Consumo isolado deste projeto em IA, ElevenLabs, HeyGen e Renderização
-          </p>
+          <p className="text-xs text-slate-500 dark:text-[#94A3B8]">{t.costsSubtitle}</p>
         </div>
         <div className="px-3 py-1.5 rounded-xl bg-lagos-navy text-white text-xs font-bold">
-          Total estimado: USD ${summary.grandTotalUsd.toFixed(4)}
+          {t.costsTotal}: USD ${summary.grandTotalUsd.toFixed(4)}
         </div>
       </div>
 
@@ -77,18 +97,24 @@ export function CostDashboardCard({
           };
           const Icon = meta.icon;
           return (
-            <div key={key} className="rounded-xl border border-slate-100 p-3 bg-slate-50">
+            <div
+              key={key}
+              className="rounded-xl border border-slate-200 dark:border-[#2D3748] p-3 bg-slate-50 dark:bg-[#1E293B]"
+            >
               <div className="flex items-center gap-2 mb-1">
                 <span className={`p-1.5 rounded-lg ${meta.accent}`}>
                   <Icon className="w-3.5 h-3.5" />
                 </span>
-                <span className="text-[11px] font-bold text-slate-700">{meta.label}</span>
+                <span className="text-[11px] font-bold text-slate-700 dark:text-[#F8FAFC]">
+                  {meta[lang]}
+                </span>
               </div>
-              <p className="text-base font-bold text-lagos-navy">
+              <p className="text-base font-bold text-lagos-navy dark:text-lagos-cyan">
                 ${stat.totalCostUsd.toFixed(4)}
               </p>
-              <p className="text-[11px] text-slate-500">
-                {stat.entriesCount} op. · {stat.totalUnits} un.
+              <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                {stat.entriesCount} {lang === 'en' ? 'ops' : 'op.'} · {stat.totalUnits}{' '}
+                {lang === 'en' ? 'units' : 'un.'}
               </p>
             </div>
           );
@@ -96,24 +122,27 @@ export function CostDashboardCard({
       </div>
 
       {summary.entries.length > 0 && (
-        <div className="border-t border-slate-100 pt-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
-            Últimos lançamentos
+        <div className="border-t border-slate-200 dark:border-[#2D3748] pt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-[#94A3B8] mb-2">
+            {t.costsRecent}
           </p>
           <div className="space-y-1.5 max-h-40 overflow-y-auto">
-            {summary.entries.slice(0, 6).map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-center justify-between text-xs bg-slate-50 px-3 py-1.5 rounded-lg"
-              >
-                <span className="text-slate-700">
-                  <strong>{entry.provider}</strong> · {entry.operation}
-                </span>
-                <span className="font-mono text-slate-600">
-                  ${entry.estimatedCostUsd.toFixed(4)}
-                </span>
-              </div>
-            ))}
+            {summary.entries.slice(0, 6).map((entry) => {
+              const provLabel = PROVIDER_META[entry.provider]?.[lang] ?? entry.provider;
+              return (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between text-xs bg-slate-50 dark:bg-[#1E293B] border border-transparent dark:border-[#2D3748] px-3 py-1.5 rounded-lg"
+                >
+                  <span className="text-slate-700 dark:text-[#F8FAFC]">
+                    <strong>{provLabel}</strong> · {entry.operation}
+                  </span>
+                  <span className="font-mono text-slate-600 dark:text-[#94A3B8]">
+                    ${entry.estimatedCostUsd.toFixed(4)}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

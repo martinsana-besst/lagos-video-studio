@@ -3,17 +3,21 @@ import React from 'react';
 interface RadarCrossGridProps {
   isLightTheme?: boolean;
   accentColor?: string;
+  radialGlowColor?: string;
 }
 
 /**
- * RNF-01: Malha sutil de cruzes (+) e anéis de radar sobre o gradiente institucional #252375.
+ * Malha tecnológica de sinais '+' (opacity 0.15) + brilho radial sutil magenta (#6D1D5C)
+ * no canto superior direito, replicando o vídeo institucional Lagos Data Intelligence.
  */
 export const RadarCrossGrid: React.FC<RadarCrossGridProps> = ({
   isLightTheme = false,
-  accentColor = '#00DCEE',
+  accentColor = '#00E5FF',
+  radialGlowColor = '#6D1D5C',
 }) => {
-  const stroke = isLightTheme ? 'rgba(37, 35, 117, 0.09)' : 'rgba(255, 255, 255, 0.1)';
-  const ringStroke = isLightTheme ? 'rgba(37, 35, 117, 0.06)' : 'rgba(0, 220, 238, 0.09)';
+  const crossStroke = isLightTheme
+    ? 'rgba(24, 26, 107, 0.12)'
+    : 'rgba(203, 213, 225, 0.15)';
 
   return (
     <svg
@@ -29,21 +33,23 @@ export const RadarCrossGrid: React.FC<RadarCrossGridProps> = ({
       }}
     >
       <defs>
-        <pattern id="lagos-cross-grid" width="80" height="80" patternUnits="userSpaceOnUse">
-          <path d="M 40 34 L 40 46 M 34 40 L 46 40" stroke={stroke} strokeWidth="1.5" />
+        <pattern id="lagos-plus-grid" width="64" height="64" patternUnits="userSpaceOnUse">
+          <path d="M 32 27 L 32 37 M 27 32 L 37 32" stroke={crossStroke} strokeWidth="1.4" />
         </pattern>
-        <radialGradient id="lagos-radar-glow" cx="78%" cy="45%" r="48%">
-          <stop offset="0%" stopColor={accentColor} stopOpacity="0.14" />
+        <radialGradient id="lagos-magenta-glow" cx="88%" cy="14%" r="54%">
+          <stop offset="0%" stopColor={radialGlowColor} stopOpacity={isLightTheme ? '0.12' : '0.42'} />
+          <stop offset="55%" stopColor={radialGlowColor} stopOpacity={isLightTheme ? '0.04' : '0.14'} />
+          <stop offset="100%" stopColor={radialGlowColor} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="lagos-cyan-glow" cx="18%" cy="85%" r="48%">
+          <stop offset="0%" stopColor={accentColor} stopOpacity={isLightTheme ? '0.06' : '0.12'} />
           <stop offset="100%" stopColor={accentColor} stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      <rect width="1920" height="1080" fill="url(#lagos-cross-grid)" />
-      <rect width="1920" height="1080" fill="url(#lagos-radar-glow)" />
-
-      <circle cx="1500" cy="480" r="240" fill="none" stroke={ringStroke} strokeWidth="1.5" />
-      <circle cx="1500" cy="480" r="390" fill="none" stroke={ringStroke} strokeWidth="1.2" strokeDasharray="8 10" />
-      <circle cx="1500" cy="480" r="540" fill="none" stroke={ringStroke} strokeWidth="1" />
+      <rect width="1920" height="1080" fill="url(#lagos-plus-grid)" />
+      <rect width="1920" height="1080" fill="url(#lagos-magenta-glow)" />
+      <rect width="1920" height="1080" fill="url(#lagos-cyan-glow)" />
     </svg>
   );
 };

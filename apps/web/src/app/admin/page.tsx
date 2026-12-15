@@ -7,17 +7,27 @@ import { DollarSign, FolderGit2, Layers, Palette, Plus, Save, UserPlus, Users } 
 import { GLOBAL_ROLES, OUTPUT_FORMATS } from '@lagos/shared';
 import { apiFetch, ApiError } from '@/lib/api';
 import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+import { useLanguage } from '@/components/LanguageProvider';
+import { formatOutputFormat, formatRole, formatStatus, formatVisualStyle } from '@/lib/i18n';
 
 export default function AdminPage() {
   const router = useRouter();
+  const { lang } = useLanguage();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [driveFolderId, setDriveFolderId] = useState('');
   const [driveFolderName, setDriveFolderName] = useState('');
   const [projects, setProjects] = useState<
-    Array<{ id: string; name: string; slug: string; status: string; categoryLabel: string }>
+    Array<{
+      id: string;
+      name: string;
+      slug: string;
+      status: string;
+      categoryLabel: string;
+      driveSubfolderName?: string | null;
+    }>
   >([]);
   const [usersList, setUsersList] = useState<
-    Array<{ id: string; name: string; email: string; globalRole: string }>
+    Array<{ id: string; name: string; email: string; globalRole: string; displayRole?: string }>
   >([]);
   const [projectMembers, setProjectMembers] = useState<
     Array<{ membershipId: string; userId: string; name: string; email: string; role: string }>
@@ -139,7 +149,7 @@ export default function AdminPage() {
           driveExportFolderName: driveFolderName,
         }),
       });
-      setMsg('Pasta única do Google Drive atualizada com sucesso (RF-E05).');
+      setMsg(lang === 'en' ? 'Company Drive root folder updated successfully.' : 'Pasta única do Google Drive atualizada com sucesso.');
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao atualizar pasta');
     }
@@ -208,7 +218,7 @@ export default function AdminPage() {
         }),
       });
       setNewBrand({ name: '', primaryColor: '#191F6C', accentColor: '#00D2D3' });
-      setMsg('Identidade visual adicionada à biblioteca (RF-O02).');
+      setMsg(lang === 'en' ? 'Visual identity added to the library.' : 'Identidade visual adicionada à biblioteca.');
       await loadAll();
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao salvar identidade visual');
@@ -231,7 +241,7 @@ export default function AdminPage() {
         }),
       });
       setNewTpl({ name: '', visualStyle: 'INSTITUCIONAL', defaultScenesCount: 6 });
-      setMsg('Template adicionado à biblioteca (RF-O01).');
+      setMsg(lang === 'en' ? 'Template added to the library.' : 'Template adicionado à biblioteca.');
       await loadAll();
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao salvar template');
@@ -251,7 +261,7 @@ export default function AdminPage() {
         }),
       });
       await loadProjectMembers(memberForm.projectId);
-      setMsg('Permissão por projeto atualizada (RF-N05).');
+      setMsg(lang === 'en' ? 'Client permission updated successfully.' : 'Permissão por cliente atualizada com sucesso.');
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao atribuir permissão');
     }
@@ -284,7 +294,9 @@ export default function AdminPage() {
             Administração, Clientes &amp; Pasta Única do Drive
           </h1>
           <p className="text-sm text-slate-500">
-            Configure a pasta global de exportação (RF-E05), adicione clientes sem alterar código (RF-N04) e gerencie permissões (RF-N05).
+            {lang === 'en'
+              ? 'Configure the global Drive export folder, onboard clients without code changes, and manage permissions.'
+              : 'Configure a pasta global de exportação no Drive, cadastre clientes sem alterar código e gerencie permissões.'}
           </p>
         </div>
 
@@ -307,7 +319,7 @@ export default function AdminPage() {
           >
             <div className="flex items-center gap-2 font-display font-bold text-lagos-navy">
               <FolderGit2 className="w-5 h-5 text-lagos-cyan" />
-              Pasta Única de Exportação no Google Drive (RF-E04, RF-E05)
+              {lang === 'en' ? 'Root Export Folder in Google Drive' : 'Pasta Única de Exportação no Google Drive'}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -321,13 +333,45 @@ export default function AdminPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                ID da Pasta no Google Drive
+                ID da Pasta Raiz Oficial no Google Drive (`GOOGLE_DRIVE_ROOT_FOLDER_ID`)
               </label>
               <input
                 value={driveFolderId}
                 onChange={(e) => setDriveFolderId(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
               />
+              {driveFolderId && (
+                <a
+                  href={`https://drive.google.com/drive/folders/${driveFolderId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block mt-1.5 text-xs font-semibold text-lagos-cyan hover:underline"
+                >
+                  Abrir pasta raiz oficial no Google Drive →
+                </a>
+              )}
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-1">
+              <div className="font-semibold text-lagos-navy">
+                {lang === 'en' ? 'Automatic routing by client subfolder after final approval:' : 'Roteamento automático por subpasta de cliente após aprovação:'}
+              </div>
+              <div>
+                {lang === 'en' ? (
+                  <>
+                    Clicking <strong>Export to Drive</strong> routes each approved video directly into its client subfolder inside the root folder:{' '}
+                    <span className="font-mono">FEBRABAN</span>, <span className="font-mono">CNSEG</span>,{' '}
+                    <span className="font-mono">GOV SERGIPE</span>, <span className="font-mono">ROADIS</span>,{' '}
+                    <span className="font-mono">ÚNICO</span>, and <span className="font-mono">Institucional Lagos</span> (auto-created for new clients).
+                  </>
+                ) : (
+                  <>
+                    Ao clicar em <strong>Exportação</strong>, cada vídeo aprovado vai diretamente para a respectiva subpasta dentro da raiz:{' '}
+                    <span className="font-mono">FEBRABAN</span>, <span className="font-mono">CNSEG</span>,{' '}
+                    <span className="font-mono">GOV SERGIPE</span>, <span className="font-mono">ROADIS</span>,{' '}
+                    <span className="font-mono">ÚNICO</span> e <span className="font-mono">Institucional Lagos</span> (com criação automática para novos clientes).
+                  </>
+                )}
+              </div>
             </div>
             <button
               type="submit"
@@ -344,7 +388,7 @@ export default function AdminPage() {
           >
             <div className="flex items-center gap-2 font-display font-bold text-lagos-navy">
               <Users className="w-5 h-5 text-lagos-cyan" />
-              Permissões por Usuário e Projeto (RF-N05)
+              {lang === 'en' ? 'Permissions by User and Client' : 'Permissões por Usuário e Cliente'}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Projeto</label>
@@ -386,11 +430,11 @@ export default function AdminPage() {
                   onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value })}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                 >
-                  <option value="PROJECT_ADMIN">PROJECT_ADMIN</option>
-                  <option value="ANALISTA">ANALISTA</option>
-                  <option value="APROVADOR">APROVADOR</option>
-                  <option value="VISUALIZADOR">VISUALIZADOR</option>
-                  <option value="CLIENTE_VIEW">CLIENTE_VIEW (Apenas Aprovados)</option>
+                  <option value="PROJECT_ADMIN">{formatRole('PROJECT_ADMIN', lang)}</option>
+                  <option value="ANALISTA">{formatRole('ANALISTA', lang)}</option>
+                  <option value="APROVADOR">{formatRole('APROVADOR', lang)}</option>
+                  <option value="VISUALIZADOR">{formatRole('VISUALIZADOR', lang)}</option>
+                  <option value="CLIENTE_VIEW">{formatRole('CLIENTE_VIEW', lang)}</option>
                 </select>
               </div>
             </div>
@@ -419,7 +463,7 @@ export default function AdminPage() {
                       <span className="text-slate-700">
                         {m.name} ({m.email})
                       </span>
-                      <span className="font-bold text-lagos-navy">{m.role}</span>
+                      <span className="font-bold text-lagos-navy dark:text-[#38BDF8]">{formatRole(m.role, lang)}</span>
                     </div>
                   ))}
                 </div>
@@ -428,10 +472,10 @@ export default function AdminPage() {
           </form>
         </div>
 
-        {/* Visão Rápida de Projetos / Contextos */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
-          <h2 className="font-display font-bold text-sm text-lagos-navy">
-            Contextos Cadastrados ({projects.length})
+        {/* Visão Rápida de Clientes */}
+        <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-6 shadow-sm space-y-3">
+          <h2 className="font-display font-bold text-sm text-lagos-navy dark:text-[#F8FAFC]">
+            {lang === 'en' ? `Registered Clients (${projects.length})` : `Clientes Cadastrados (${projects.length})`}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {projects.map((p) => (
@@ -443,9 +487,12 @@ export default function AdminPage() {
                   <div className="font-bold text-slate-900">{p.name}</div>
                   <div className="text-slate-500">
                     /{p.slug} ·{' '}
-                    <span className={p.status === 'SETUP_PENDING' ? 'text-amber-700 font-semibold' : 'text-emerald-700 font-semibold'}>
-                      {p.status}
+                    <span className={p.status === 'SETUP_PENDING' ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
+                      {formatStatus(p.status, lang)}
                     </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                    Drive: {p.driveSubfolderName || p.name}
                   </div>
                 </div>
                 <Link
@@ -467,7 +514,7 @@ export default function AdminPage() {
           >
             <div className="flex items-center gap-2 font-display font-bold text-lagos-navy">
               <Plus className="w-5 h-5 text-lagos-cyan" />
-              Cadastrar Novo Cliente / Projeto por Configuração (RF-N04)
+              {lang === 'en' ? 'Onboard New Client / Workspace by Configuration' : 'Cadastrar Novo Cliente / Workspace por Configuração'}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <input
@@ -492,7 +539,7 @@ export default function AdminPage() {
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
               <input
-                placeholder="ID Pasta Cliente no Drive (RF-E06)"
+                placeholder={lang === 'en' ? 'Client Folder ID in Google Drive' : 'ID da Pasta do Cliente no Drive'}
                 value={newProject.clientDriveFolderId}
                 onChange={(e) => setNewProject({ ...newProject, clientDriveFolderId: e.target.value })}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
@@ -540,7 +587,9 @@ export default function AdminPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="font-semibold text-slate-600">Formatos permitidos (RF-F01):</span>
+              <span className="font-semibold text-slate-600 dark:text-[#94A3B8]">
+                {lang === 'en' ? 'Allowed formats:' : 'Formatos permitidos:'}
+              </span>
               {OUTPUT_FORMATS.map((fmt) => (
                 <label key={fmt} className="inline-flex items-center gap-1.5">
                   <input
@@ -553,7 +602,7 @@ export default function AdminPage() {
                       if (next.length > 0) setNewProject({ ...newProject, allowedFormats: next });
                     }}
                   />
-                  {fmt}
+                  {formatOutputFormat(fmt, lang)}
                 </label>
               ))}
             </div>
@@ -567,16 +616,16 @@ export default function AdminPage() {
           </form>
         )}
 
-        {/* Bibliotecas de Identidades e Templates (RF-O01, RF-O02) */}
+        {/* Bibliotecas de Identidades e Templates */}
         {user?.globalRole === 'ADMIN_LAGOS' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <form
               onSubmit={handleCreateBrandKit}
-              className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3"
+              className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-6 shadow-sm space-y-3"
             >
-              <div className="flex items-center gap-2 font-display font-bold text-lagos-navy text-sm">
+              <div className="flex items-center gap-2 font-display font-bold text-lagos-navy dark:text-[#F8FAFC] text-sm">
                 <Palette className="w-4 h-4 text-lagos-cyan" />
-                Biblioteca de Identidades Visuais (RF-O02 · {brandKits.length})
+                {lang === 'en' ? `Visual Identity Library (${brandKits.length})` : `Biblioteca de Identidades Visuais (${brandKits.length})`}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <input
@@ -622,26 +671,26 @@ export default function AdminPage() {
               onSubmit={handleCreateTemplate}
               className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3"
             >
-              <div className="flex items-center gap-2 font-display font-bold text-lagos-navy text-sm">
+              <div className="flex items-center gap-2 font-display font-bold text-lagos-navy dark:text-[#F8FAFC] text-sm">
                 <Layers className="w-4 h-4 text-lagos-cyan" />
-                Biblioteca de Templates Reutilizáveis (RF-O01 · {templates.length})
+                {lang === 'en' ? `Reusable Template Library (${templates.length})` : `Biblioteca de Templates Reutilizáveis (${templates.length})`}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <input
                   required
-                  placeholder="Nome do Template"
+                  placeholder={lang === 'en' ? 'Template Name' : 'Nome do Template'}
                   value={newTpl.name}
                   onChange={(e) => setNewTpl({ ...newTpl, name: e.target.value })}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                  className="rounded-lg border border-slate-200 dark:border-[#2D3748] dark:bg-[#1E293B] dark:text-[#F8FAFC] px-2.5 py-1.5 text-xs"
                 />
                 <select
                   value={newTpl.visualStyle}
                   onChange={(e) => setNewTpl({ ...newTpl, visualStyle: e.target.value })}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                  className="rounded-lg border border-slate-200 dark:border-[#2D3748] dark:bg-[#1E293B] dark:text-[#F8FAFC] px-2.5 py-1.5 text-xs"
                 >
-                  <option value="INSTITUCIONAL">INSTITUCIONAL</option>
-                  <option value="DOCUMENTAL">DOCUMENTAL</option>
-                  <option value="MINIMALISTA">MINIMALISTA</option>
+                  <option value="INSTITUCIONAL">{formatVisualStyle('INSTITUCIONAL', lang)}</option>
+                  <option value="DOCUMENTAL">{formatVisualStyle('DOCUMENTAL', lang)}</option>
+                  <option value="MINIMALISTA">{formatVisualStyle('MINIMALISTA', lang)}</option>
                 </select>
                 <input
                   type="number"
@@ -664,8 +713,8 @@ export default function AdminPage() {
                 {templates.map((tp) => (
                   <div key={tp.id} className="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg">
                     <span className="font-semibold text-slate-800">{tp.name}</span>
-                    <span className="text-slate-500">
-                      {tp.visualStyle} · {tp.defaultScenesCount} cenas
+                    <span className="text-slate-500 dark:text-[#94A3B8]">
+                      {formatVisualStyle(tp.visualStyle, lang)} · {tp.defaultScenesCount} {lang === 'en' ? 'scenes' : 'cenas'}
                     </span>
                   </div>
                 ))}
@@ -713,7 +762,7 @@ export default function AdminPage() {
               >
                 {GLOBAL_ROLES.map((gr) => (
                   <option key={gr} value={gr}>
-                    {gr}
+                    {formatRole(gr, lang)}
                   </option>
                 ))}
               </select>
@@ -724,26 +773,38 @@ export default function AdminPage() {
                 Cadastrar Usuário
               </button>
             </form>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {usersList.map((u) => (
-                <div key={u.id} className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 text-xs">
-                  <div className="font-semibold text-slate-900">{u.name}</div>
-                  <div className="text-slate-500">
-                    {u.email} · <strong>{u.globalRole}</strong>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {usersList.map((u) => {
+                const roleTag = u.displayRole ?? (u.globalRole === 'USER' ? 'ANALISTA' : u.globalRole);
+                const badgeClass =
+                  roleTag === 'ADMIN_LAGOS'
+                    ? 'bg-lagos-navy text-white'
+                    : roleTag === 'GESTAO_PROJETOS'
+                      ? 'bg-sky-100 text-sky-900'
+                      : 'bg-slate-200 text-slate-800';
+                return (
+                  <div key={u.id} className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-slate-900">{u.name}</div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${badgeClass}`}>
+                        {formatRole(roleTag, lang)}
+                      </span>
+                    </div>
+                    <div className="text-slate-500">{u.email}</div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* Consolidado de Custos Global (RF-O04) */}
+        {/* Consolidado de Custos Global */}
         {costOverview && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+          <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-6 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-display font-bold text-lagos-navy text-sm">
+              <div className="flex items-center gap-2 font-display font-bold text-lagos-navy dark:text-[#F8FAFC] text-sm">
                 <DollarSign className="w-4 h-4 text-lagos-cyan" />
-                Painel Consolidado de Custos por Projeto (RF-O04)
+                {lang === 'en' ? 'Consolidated Cost Dashboard by Client' : 'Painel Consolidado de Custos por Cliente'}
               </div>
               <span className="text-xs font-bold text-lagos-navy">
                 Total Global: USD ${costOverview.grandTotalUsd.toFixed(4)}

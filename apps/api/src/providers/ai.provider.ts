@@ -47,6 +47,15 @@ export interface PdfAnalysisResult {
   indicators: ExtractedIndicatorCandidate[];
 }
 
+export interface PromptSuggestion {
+  id: string;
+  title: string;
+  category: 'DESTAQUES' | 'COMPARATIVO' | 'RESUMO' | 'RISCOS' | 'CANAIS' | 'RITMO';
+  prompt: string;
+  rationale: string;
+  targetSceneNumber?: number;
+}
+
 export interface AiProvider {
   analyzeAndSegmentPdf(params: {
     projectName: string;
@@ -82,6 +91,16 @@ export interface AiProvider {
     prompt: string;
     targetSceneNumber?: number;
   }): Promise<{ scenes: ScriptScene[]; changeSummary: string }>;
+
+  suggestScriptPrompts(params: {
+    projectName: string;
+    clientName: string;
+    referencePeriod: string;
+    periodicity?: Periodicity;
+    segments: PdfSegment[];
+    indicators: Array<ExtractedIndicatorCandidate & { id?: string }>;
+    analytics?: ScriptGenerationAnalyticsContext;
+  }): Promise<PromptSuggestion[]>;
 }
 
 /**
@@ -753,9 +772,11 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
     targetSceneNumber?: number;
   }): Promise<{ scenes: ScriptScene[]; changeSummary: string }> {
     const promptLower = params.prompt.toLowerCase();
-    const isShorter = /curt|resum|diret|objetiv|reduz|concis/.test(promptLower);
+    const isShorter = /curt|resum|diret|objetiv|reduz|concis|60\s*seg/.test(promptLower);
     const isExecutive = /executiv|formal|institucional|diretoria/.test(promptLower);
     const isDidactic = /did[aá]tic|simples|clar|explic/.test(promptLower);
+    const isRisksFocus = /risco|oportunidad|alerta/.test(promptLower);
+    const isCompareFocus = /compar|tend[eê]ncia|queda|alta|semana anterior/.test(promptLower);
 
     const updated = params.currentScenes.map((scene) => {
       if (params.targetSceneNumber && scene.sceneNumber !== params.targetSceneNumber) {
@@ -770,13 +791,17 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
           .replace(/^Olá\.\s*/i, '')
           .replace(/,\s*com dados validados pela Lagos/i, '')
           .replace(/\s+Este relatório foi produzido.*$/i, '');
-        nextDuration = Math.max(3, scene.durationSec - 1);
+        nextDuration = Math.max(4, scene.durationSec - 1);
       } else if (isExecutive) {
         nextNarration = nextNarration.startsWith('Em síntese executiva:')
           ? nextNarration
           : `Em síntese executiva: ${nextNarration.charAt(0).toLowerCase()}${nextNarration.slice(1)}`;
       } else if (isDidactic) {
-        nextNarration = `${nextNarration} O dado reforça a leitura clara dos resultados do mês.`;
+        nextNarration = `${nextNarration} O indicador facilita a leitura estratégica do período.`;
+      } else if (isRisksFocus) {
+        nextNarration = `${nextNarration} Este ponto orienta ações preventivas e oportunidades de posicionamento para ${params.projectName}.`;
+      } else if (isCompareFocus) {
+        nextNarration = `${nextNarration} Em comparação com o ciclo anterior, os movimentos do período ficam evidentes na série histórica.`;
       } else {
         // Apply explicit editorial nuance without mutating any locked indicator numbers
         nextNarration = `${nextNarration} (Enfoque ajustado: ${params.prompt.trim().slice(0, 75)})`;
@@ -798,6 +823,97 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
       scenes: preserved,
       changeSummary: `${scopeLabel} ajustado via prompt: "${params.prompt.trim().slice(0, 110)}"`,
     };
+  }
+
+  async suggestScriptPrompts(params: {
+    projectName: string;
+    clientName: string;
+    referencePeriod: string;
+    periodicity?: Periodicity;
+    segments: PdfSegment[];
+    indicators: Array<ExtractedIndicatorCandidate & { id?: string }>;
+    analytics?: ScriptGenerationAnalyticsContext;
+  }): Promise<PromptSuggestion[]> {
+    const positiveKpis = params.indicators
+      .filter((i) => i.deltaText?.trim().startsWith('+') || i.category === 'KPI')
+      .slice(0, 3);
+    const topKpiLabel = positiveKpis[0]
+      ? `${positiveKpis[0].label} (${positiveKpis[0].valueText})`
+      : 'os indicadores-chave do relatório';
+    const negativeInd = params.indicators.find(
+      (i) => i.deltaText?.trim().startsWith('-') || i.indicatorKey.includes('negative'),
+    );
+    const onlineInd = params.indicators.find((i) => i.indicatorKey === 'channel_online');
+    const firstComp = params.analytics?.comparisons?.[0];
+    const firstTrend = params.analytics?.trends?.[0];
+    const topSegment = params.segments[0]?.sectionTitle;
+
+    const suggestions: PromptSuggestion[] = [
+      {
+        id: 'sug-top-kpis-exec',
+        title: 'Destacar 3 KPIs principais com tom executivo',
+        category: 'DESTAQUES',
+        prompt: `Focar nos 3 principais indicadores positivos de ${params.referencePeriod} (${positiveKpis.map((k) => k.label).join(', ') || topKpiLabel}) com tom executivo para ${params.clientName}.`,
+        rationale: `Baseado em ${positiveKpis.length || params.indicators.length} indicadores extraídos da fonte (${topKpiLabel}).`,
+        targetSceneNumber: 2,
+      },
+      {
+        id: 'sug-comparativo-historico',
+        title: 'Comparar oscilação e tendência com ciclo anterior',
+        category: 'COMPARATIVO',
+        prompt: firstComp
+          ? `Destacar a variação de ${firstComp.deltaPct} em ${firstComp.label} comparando com o período anterior e ressaltar ${firstTrend?.metric ?? 'a tendência geral'}.`
+          : `Destacar oscilações do período em ${params.referencePeriod} e comparar diretamente com o período anterior para ${params.clientName}.`,
+        rationale: firstComp
+          ? `Comparativo detectado: ${firstComp.label} (${firstComp.previousValue} → ${firstComp.currentValue}).`
+          : `Usa a série histórica consolidada do contexto ${params.projectName}.`,
+      },
+      {
+        id: 'sug-resumo-diretoria',
+        title: 'Versão resumo de 60 segundos para diretoria',
+        category: 'RESUMO',
+        prompt: `Criar versão resumo de 60 segundos mais curta e direta para diretoria do ${params.clientName}, mantendo todos os números travados intactos.`,
+        rationale: 'Otimiza duração total para consumo rápido executivo sem perda de precisão.',
+      },
+      {
+        id: 'sug-riscos-oportunidades',
+        title: 'Enfatizar Riscos e Oportunidades estratégicas',
+        category: 'RISCOS',
+        prompt: negativeInd
+          ? `Enfatizar riscos (${negativeInd.label}: ${negativeInd.valueText}) e oportunidades em 4 pontos objetivos na cena de radar estratégico.`
+          : `Enfatizar riscos críticos e oportunidades estratégicas em 4 cenas com foco preventivo para ${params.clientName}.`,
+        rationale: negativeInd
+          ? `Detectado indicador de atenção na base: ${negativeInd.label} (${negativeInd.valueText}).`
+          : 'Estrutura o bloco de alertas e recomendações de atuação.',
+        targetSceneNumber: 5,
+      },
+      {
+        id: 'sug-canais-sentimento',
+        title: 'Realçar distribuição Online × Offline e Sentimento',
+        category: 'CANAIS',
+        prompt: onlineInd
+          ? `Dar maior ênfase à participação Online (${onlineInd.valueText}) frente aos demais canais e detalhar o sentimento da cobertura de ${params.referencePeriod}.`
+          : `Realçar a distribuição entre canais Online/Offline e a composição de sentimento no período ${params.referencePeriod}.`,
+        rationale: onlineInd
+          ? `Canal dominante no relatório: ${onlineInd.label} em ${onlineInd.valueText}.`
+          : 'Conecta métricas de canais com a percepção do público.',
+        targetSceneNumber: 3,
+      },
+      {
+        id: 'sug-abertura-direta',
+        title: 'Abertura jornalística mais incisiva',
+        category: 'RITMO',
+        prompt: topSegment
+          ? `Deixar a abertura mais direta e jornalística conectando imediatamente com o tema "${topSegment}".`
+          : `Deixar a abertura mais curta, direta e formal apresentando ${params.clientName} e ${params.referencePeriod}.`,
+        rationale: topSegment
+          ? `Tema identificado na pág. 01 do relatório: "${topSegment.slice(0, 52)}".`
+          : 'Melhora retenção nos primeiros 8 segundos do vídeo.',
+        targetSceneNumber: 1,
+      },
+    ];
+
+    return suggestions;
   }
 }
 
@@ -1001,5 +1117,40 @@ export class OpenAiOrGeminiLlmAdapter implements AiProvider {
       }
     }
     return refined;
+  }
+
+  async suggestScriptPrompts(params: {
+    projectName: string;
+    clientName: string;
+    referencePeriod: string;
+    periodicity?: Periodicity;
+    segments: PdfSegment[];
+    indicators: Array<ExtractedIndicatorCandidate & { id?: string }>;
+    analytics?: ScriptGenerationAnalyticsContext;
+  }): Promise<PromptSuggestion[]> {
+    const baseSuggestions = await this.fallback.suggestScriptPrompts(params);
+    if (!this.hasLlm()) return baseSuggestions;
+
+    const raw = await this.callJsonPrompt(
+      'Você é um diretor criativo da Lagos Data Intelligence. Gere 5 sugestões de prompts em JSON {"suggestions": [{"id","title","category","prompt","rationale"}]} usando apenas dados reais fornecidos.',
+      JSON.stringify({
+        projectName: params.projectName,
+        clientName: params.clientName,
+        referencePeriod: params.referencePeriod,
+        indicators: params.indicators.slice(0, 8).map((i) => ({ label: i.label, value: i.valueText, delta: i.deltaText })),
+        segments: params.segments.slice(0, 4).map((s) => s.sectionTitle),
+      }),
+    );
+    if (!raw) return baseSuggestions;
+
+    try {
+      const parsed = JSON.parse(raw) as { suggestions?: PromptSuggestion[] };
+      if (Array.isArray(parsed.suggestions) && parsed.suggestions.length >= 4) {
+        return parsed.suggestions.slice(0, 6);
+      }
+      return baseSuggestions;
+    } catch {
+      return baseSuggestions;
+    }
   }
 }

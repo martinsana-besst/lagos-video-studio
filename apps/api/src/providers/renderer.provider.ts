@@ -14,6 +14,7 @@ export interface RenderVideoParams {
     sceneNumber: number;
     extension: 'mp3' | 'wav';
     buffer: Buffer;
+    targetDurationSec?: number;
   }>;
   autoDucking: boolean;
   onProgress?: (pct: number, stageMessage: string) => Promise<void>;
@@ -36,7 +37,7 @@ export class SimulatorVideoRendererProvider implements VideoRendererProvider {
     const dims = getAspectDimensions(params.compositionProps.aspectRatio);
     const durationSec = Math.max(
       1,
-      params.compositionProps.scenes.reduce((acc, s) => acc + s.durationSec, 0),
+      Math.round(params.compositionProps.scenes.reduce((acc, s) => acc + s.durationSec, 0)),
     );
     await params.onProgress?.(75, 'Simulador Netlify: gerando contêiner MP4 validado');
 
@@ -108,6 +109,87 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
     return undefined;
   }
 
+  private async renderSilentVideoWithFramesAndFfmpegStatic(args: {
+    tmpDir: string;
+    ffmpegPath: string;
+    serveUrl: string;
+    composition: Awaited<ReturnType<typeof import('@remotion/renderer')['selectComposition']>>;
+    inputProps: Record<string, unknown>;
+    browserExecutable?: string;
+    silentVideoPath: string;
+    onProgress?: (pct: number, stageMessage: string) => Promise<void>;
+  }): Promise<void> {
+    const { renderFrames } = await import('@remotion/renderer');
+    const framesDir = path.join(args.tmpDir, 'frames');
+    fs.mkdirSync(framesDir, { recursive: true });
+
+    const totalFrames = Math.max(1, args.composition.durationInFrames);
+    const workerConcurrency = Math.min(8, Math.max(4, Math.floor(os.cpus().length * 0.65)));
+    let lastReportedPct = 55;
+
+    await renderFrames({
+      composition: args.composition,
+      serveUrl: args.serveUrl,
+      outputDir: framesDir,
+      inputProps: args.inputProps,
+      imageFormat: 'jpeg',
+      jpegQuality: 82,
+      browserExecutable: args.browserExecutable,
+      concurrency: workerConcurrency,
+      muted: true,
+      onStart: () => {},
+      onFrameUpdate: (renderedFrames) => {
+        const pct = Math.min(82, 55 + Math.round((renderedFrames / totalFrames) * 26));
+        if (pct > lastReportedPct) {
+          lastReportedPct = pct;
+          void args.onProgress?.(
+            pct,
+            `Renderizando quadros (${Math.round((renderedFrames / totalFrames) * 100)}%)`,
+          );
+        }
+      },
+    });
+
+    const files = fs
+      .readdirSync(framesDir)
+      .filter((f) => /^element-\d+\.jpe?g$/i.test(f))
+      .sort();
+    if (files.length === 0) {
+      throw new Error('Nenhum quadro renderizado pelo Remotion em framesDir.');
+    }
+
+    const firstMatch = files[0].match(/^element-(\d+)\.(jpe?g)$/i)!;
+    const digits = firstMatch[1].length;
+    const ext = firstMatch[2];
+    const patternName =
+      digits > 1 && firstMatch[1].startsWith('0')
+        ? `element-%0${digits}d.${ext}`
+        : `element-%d.${ext}`;
+    const framePattern = path.join(framesDir, patternName);
+
+    await args.onProgress?.(84, 'Codificando vídeo H.264 com ffmpeg-static');
+    await execFileAsync(args.ffmpegPath, [
+      '-y',
+      '-framerate',
+      String(args.composition.fps),
+      '-start_number',
+      '0',
+      '-i',
+      framePattern,
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-preset',
+      'ultrafast',
+      '-crf',
+      '21',
+      '-movflags',
+      '+faststart',
+      args.silentVideoPath,
+    ]);
+  }
+
   async renderMonthlyVideo(params: RenderVideoParams): Promise<RenderedVideoResult> {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lagos-render-'));
     const ffmpegPath = await this.getFfmpegPath();
@@ -137,40 +219,101 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
       const silentVideoPath = path.join(tmpDir, 'silent.mp4');
       await params.onProgress?.(55, 'Renderizando quadros Full HD (1920x1080 @ 30fps)');
 
-      await renderMedia({
-        composition,
-        serveUrl,
-        codec: 'h264',
-        outputLocation: silentVideoPath,
-        inputProps: inputProps as unknown as Record<string, unknown>,
-        browserExecutable,
-        concurrency: 4,
-        muted: true,
-        onProgress: async ({ progress }) => {
-          const pct = Math.min(84, 55 + Math.round(progress * 28));
-          await params.onProgress?.(pct, `Renderizando cenas (${Math.round(progress * 100)}%)`);
-        },
-      });
-
-      await params.onProgress?.(88, 'Mixando narração ElevenLabs e trilha sonora via FFmpeg');
-      const finalMp4Path = path.join(tmpDir, 'final.mp4');
-
-      // Write scene audio buffers and build concat list
-      const orderedAudios: string[] = [];
-      for (const scene of params.compositionProps.scenes) {
-        const audio = params.sceneAudioBuffers.find((a) => a.sceneNumber === scene.sceneNumber);
-        if (audio) {
-          const p = path.join(tmpDir, `scene_${scene.sceneNumber}.${audio.extension}`);
-          fs.writeFileSync(p, audio.buffer);
-          orderedAudios.push(p);
+      if (process.platform === 'win32') {
+        // O ffmpeg.exe embutido em @remotion/compositor-win32-x64-msvc pode encerrar com 0xC0000005 no Windows;
+        // renderizamos os quadros com Remotion e codificamos diretamente com ffmpeg-static.
+        await this.renderSilentVideoWithFramesAndFfmpegStatic({
+          tmpDir,
+          ffmpegPath,
+          serveUrl,
+          composition,
+          inputProps: inputProps as unknown as Record<string, unknown>,
+          browserExecutable,
+          silentVideoPath,
+          onProgress: params.onProgress,
+        });
+      } else {
+        try {
+          await renderMedia({
+            composition,
+            serveUrl,
+            codec: 'h264',
+            outputLocation: silentVideoPath,
+            inputProps: inputProps as unknown as Record<string, unknown>,
+            browserExecutable,
+            concurrency: 4,
+            muted: true,
+            onProgress: async ({ progress }) => {
+              const pct = Math.min(84, 55 + Math.round(progress * 28));
+              await params.onProgress?.(pct, `Renderizando cenas (${Math.round(progress * 100)}%)`);
+            },
+          });
+        } catch (renderErr) {
+          const msg = renderErr instanceof Error ? renderErr.message : String(renderErr);
+          if (/EPIPE|FFmpeg quit/i.test(msg)) {
+            await this.renderSilentVideoWithFramesAndFfmpegStatic({
+              tmpDir,
+              ffmpegPath,
+              serveUrl,
+              composition,
+              inputProps: inputProps as unknown as Record<string, unknown>,
+              browserExecutable,
+              silentVideoPath,
+              onProgress: params.onProgress,
+            });
+          } else {
+            throw renderErr;
+          }
         }
       }
 
-      if (orderedAudios.length > 0) {
+      await params.onProgress?.(88, 'Mixando narração PT-BR e trilha sonora via FFmpeg');
+      const finalMp4Path = path.join(tmpDir, 'final.mp4');
+
+      // Alinha cada cena exatamente à sua duração (narração + 0.5s de respiro) antes de concatenar
+      const alignedAudios: string[] = [];
+      for (const scene of params.compositionProps.scenes) {
+        const audio = params.sceneAudioBuffers.find((a) => a.sceneNumber === scene.sceneNumber);
+        const sceneTargetSec = Math.max(1, Number((audio?.targetDurationSec ?? scene.durationSec).toFixed(2)));
+        const alignedPath = path.join(tmpDir, `aligned_scene_${scene.sceneNumber}.wav`);
+
+        if (audio && audio.buffer.length > 0) {
+          const rawPath = path.join(tmpDir, `raw_scene_${scene.sceneNumber}.${audio.extension}`);
+          fs.writeFileSync(rawPath, audio.buffer);
+          await execFileAsync(ffmpegPath, [
+            '-y',
+            '-i',
+            rawPath,
+            '-af',
+            `aresample=44100,apad,atrim=0:${sceneTargetSec}`,
+            '-ar',
+            '44100',
+            '-ac',
+            '2',
+            '-c:a',
+            'pcm_s16le',
+            alignedPath,
+          ]);
+        } else {
+          await execFileAsync(ffmpegPath, [
+            '-y',
+            '-f',
+            'lavfi',
+            '-i',
+            `anullsrc=r=44100:cl=stereo:d=${sceneTargetSec}`,
+            '-c:a',
+            'pcm_s16le',
+            alignedPath,
+          ]);
+        }
+        alignedAudios.push(alignedPath);
+      }
+
+      if (alignedAudios.length > 0) {
         const concatTxt = path.join(tmpDir, 'concat.txt');
         fs.writeFileSync(
           concatTxt,
-          orderedAudios.map((p) => `file '${p.replace(/\\/g, '/')}'`).join('\n'),
+          alignedAudios.map((p) => `file '${p.replace(/\\/g, '/')}'`).join('\n'),
         );
 
         const narrationPath = path.join(tmpDir, 'narration.wav');
@@ -186,63 +329,67 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
           '44100',
           '-ac',
           '2',
+          '-c:a',
+          'pcm_s16le',
           narrationPath,
         ]);
 
-        const totalSec = params.compositionProps.scenes.reduce((acc, s) => acc + s.durationSec, 0);
-        // Trilha corporativa harmônica suave (acorde Cmaj9 em loop com fade/lowpass) + auto-ducking
-        const corporatePadExpr =
-          'aevalsrc=0.14*sin(2*PI*130.81*t)+0.10*sin(2*PI*196.00*t)+0.08*sin(2*PI*246.94*t)+0.06*sin(2*PI*293.66*t):s=44100:d=' +
-          String(totalSec);
-        const filterComplex = params.autoDucking
-          ? `[1:a]volume=1.0[voice];[2:a]lowpass=f=720,volume=0.12[bg];[voice][bg]sidechaincompress=threshold=0.02:ratio=6:attack=80:release=450[ducked];[voice][ducked]amix=inputs=2:duration=first:dropout_transition=2[aout]`
-          : `[1:a]volume=1.0[aout]`;
+        const totalSec = Math.max(
+          4,
+          Number(
+            (
+              composition.durationInFrames / composition.fps ||
+              params.compositionProps.scenes.reduce((acc, s) => acc + s.durationSec, 0)
+            ).toFixed(2),
+          ),
+        );
+        const fadeOutStart = Math.max(0.5, Number((totalSec - 1.8).toFixed(2)));
 
-        const ffmpegArgs = params.autoDucking
-          ? [
-              '-y',
-              '-i',
-              silentVideoPath,
-              '-i',
-              narrationPath,
-              '-f',
-              'lavfi',
-              '-i',
-              corporatePadExpr,
-              '-filter_complex',
-              filterComplex,
-              '-map',
-              '0:v:0',
-              '-map',
-              '[aout]',
-              '-c:v',
-              'copy',
-              '-c:a',
-              'aac',
-              '-shortest',
-              '-movflags',
-              '+faststart',
-              finalMp4Path,
-            ]
-          : [
-              '-y',
-              '-i',
-              silentVideoPath,
-              '-i',
-              narrationPath,
-              '-map',
-              '0:v:0',
-              '-map',
-              '1:a:0',
-              '-c:v',
-              'copy',
-              '-c:a',
-              'aac',
-              '-shortest',
-              '-movflags',
-              '+faststart',
-              finalMp4Path,
-            ];
+        // Trilha corporativa/ambient harmônica suave em loop com fade-in/fade-out automático e volume 0.12
+        const corporatePadExpr =
+          'aevalsrc=0.18*sin(2*PI*130.81*t)+0.13*sin(2*PI*196.00*t)+0.10*sin(2*PI*246.94*t)+0.08*sin(2*PI*293.66*t)*(0.85+0.15*sin(2*PI*0.25*t)):s=44100:d=' +
+          String(totalSec);
+
+        const filterComplex = params.autoDucking
+          ? `[1:a]volume=1.15,asplit=2[voice_mix][voice_sc];` +
+            `[2:a]aformat=channel_layouts=stereo,lowpass=f=850,volume=0.12,afade=t=in:st=0:d=1.2,afade=t=out:st=${fadeOutStart}:d=1.8[bg];` +
+            `[bg][voice_sc]sidechaincompress=threshold=0.025:ratio=4:attack=60:release=400[bg_ducked];` +
+            `[voice_mix][bg_ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`
+          : `[1:a]volume=1.15[voice_mix];` +
+            `[2:a]aformat=channel_layouts=stereo,lowpass=f=850,volume=0.12,afade=t=in:st=0:d=1.2,afade=t=out:st=${fadeOutStart}:d=1.8[bg];` +
+            `[voice_mix][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`;
+
+        const ffmpegArgs = [
+          '-y',
+          '-i',
+          silentVideoPath,
+          '-i',
+          narrationPath,
+          '-f',
+          'lavfi',
+          '-i',
+          corporatePadExpr,
+          '-filter_complex',
+          filterComplex,
+          '-map',
+          '0:v:0',
+          '-map',
+          '[aout]',
+          '-c:v',
+          'copy',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '192k',
+          '-ar',
+          '44100',
+          '-ac',
+          '2',
+          '-shortest',
+          '-movflags',
+          '+faststart',
+          finalMp4Path,
+        ];
 
         await execFileAsync(ffmpegPath, ffmpegArgs);
       } else {

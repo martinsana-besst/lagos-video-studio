@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Film, Filter, FolderKanban, Plus } from 'lucide-react';
+import { CheckCircle2, Film, Filter, FolderKanban, Plus, Trash2 } from 'lucide-react';
 import { OUTPUT_FORMATS, PERIODICITIES } from '@lagos/shared';
 import { apiFetch, ApiError } from '@/lib/api';
+import { DeleteProductionModal } from '@/components/DeleteProductionModal';
 import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+import { useLanguage } from '@/components/LanguageProvider';
+import { formatOutputFormat, formatPeriodicity, formatStatus, formatVisualStyle } from '@/lib/i18n';
 
 interface ProjectOption {
   id: string;
@@ -31,6 +34,7 @@ interface ProductionRow {
 
 export default function ProductionsIndexPage() {
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [productions, setProductions] = useState<ProductionRow[]>([]);
@@ -41,6 +45,12 @@ export default function ProductionsIndexPage() {
   const [filterPeriodicity, setFilterPeriodicity] = useState('ALL');
   const [filterFormat, setFilterFormat] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
+  const [deleteTarget, setDeleteTarget] = useState<ProductionRow | null>(null);
+
+  async function reloadProductions() {
+    const prodsRes = await apiFetch<{ productions: ProductionRow[] }>('/api/dashboard/recent-productions?limit=100');
+    setProductions(prodsRes.productions);
+  }
 
   useEffect(() => {
     async function load() {
@@ -82,7 +92,7 @@ export default function ProductionsIndexPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
-        Carregando central de produções...
+        {lang === 'en' ? 'Loading productions hub...' : 'Carregando central de produções...'}
       </div>
     );
   }
@@ -94,8 +104,8 @@ export default function ProductionsIndexPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-3xl font-bold text-lagos-navy">
-              Central de Produções
+            <h1 className="font-display text-3xl font-bold text-lagos-navy dark:text-[#F8FAFC]">
+              {lang === 'en' ? 'Productions Hub' : 'Central de Produções'}
             </h1>
             <p className="text-sm text-slate-500 mt-1">
               Acompanhe roteiros, renderizações, aprovações e entregas dos workspaces autorizados ao seu perfil.
@@ -153,9 +163,9 @@ export default function ProductionsIndexPage() {
           <select
             value={filterProject}
             onChange={(e) => setFilterProject(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs bg-white"
+            className="rounded-xl border border-slate-200 dark:border-[#2D3748] px-3 py-1.5 text-xs bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
           >
-            <option value="ALL">Todos os Contextos ({projects.length})</option>
+            <option value="ALL">{lang === 'en' ? `All Clients (${projects.length})` : `Todos os Clientes (${projects.length})`}</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -165,36 +175,36 @@ export default function ProductionsIndexPage() {
           <select
             value={filterPeriodicity}
             onChange={(e) => setFilterPeriodicity(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs bg-white"
+            className="rounded-xl border border-slate-200 dark:border-[#2D3748] px-3 py-1.5 text-xs bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
           >
-            <option value="ALL">Todas Periodicidades</option>
+            <option value="ALL">{lang === 'en' ? 'All Periodicities' : 'Todas Periodicidades'}</option>
             {PERIODICITIES.map((p) => (
               <option key={p} value={p}>
-                {p}
+                {formatPeriodicity(p, lang)}
               </option>
             ))}
           </select>
           <select
             value={filterFormat}
             onChange={(e) => setFilterFormat(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs bg-white"
+            className="rounded-xl border border-slate-200 dark:border-[#2D3748] px-3 py-1.5 text-xs bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
           >
-            <option value="ALL">Todos Formatos</option>
+            <option value="ALL">{lang === 'en' ? 'All Formats' : 'Todos Formatos'}</option>
             {OUTPUT_FORMATS.map((f) => (
               <option key={f} value={f}>
-                {f}
+                {formatOutputFormat(f, lang)}
               </option>
             ))}
           </select>
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs bg-white"
+            className="rounded-xl border border-slate-200 dark:border-[#2D3748] px-3 py-1.5 text-xs bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
           >
-            <option value="ALL">Todos Status</option>
+            <option value="ALL">{lang === 'en' ? 'All Statuses' : 'Todos Status'}</option>
             {statuses.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {formatStatus(s, lang)}
               </option>
             ))}
           </select>
@@ -226,46 +236,56 @@ export default function ProductionsIndexPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs uppercase text-slate-400 border-b border-slate-100">
-                    <th className="pb-2.5">Produção</th>
-                    <th className="pb-2.5">Contexto</th>
-                    <th className="pb-2.5">Periodicidade</th>
-                    <th className="pb-2.5">Formato / Estilo</th>
-                    <th className="pb-2.5">Período</th>
-                    <th className="pb-2.5">Status</th>
-                    <th className="pb-2.5 text-right">Estúdio</th>
+                  <tr className="text-left text-xs uppercase text-slate-400 dark:text-[#94A3B8] border-b border-slate-100 dark:border-[#2D3748]">
+                    <th className="pb-2.5">{t.colProduction}</th>
+                    <th className="pb-2.5">{t.colClient}</th>
+                    <th className="pb-2.5">{lang === 'en' ? 'Periodicity' : 'Periodicidade'}</th>
+                    <th className="pb-2.5">{lang === 'en' ? 'Format / Style' : 'Formato / Estilo'}</th>
+                    <th className="pb-2.5">{t.colPeriod}</th>
+                    <th className="pb-2.5">{t.colStatus}</th>
+                    <th className="pb-2.5 text-right">{lang === 'en' ? 'Studio' : 'Estúdio'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#2D3748]">
                   {filtered.map((item) => (
                     <tr key={item.id}>
-                      <td className="py-3 font-semibold text-slate-900">{item.title}</td>
-                      <td className="py-3 text-slate-600">
+                      <td className="py-3 font-semibold text-slate-900 dark:text-[#F8FAFC]">{item.title}</td>
+                      <td className="py-3 text-slate-600 dark:text-[#CBD5E1]">
                         <Link
                           href={`/projetos/${item.projectId}`}
-                          className="hover:text-lagos-navy hover:underline"
+                          className="hover:text-lagos-navy dark:hover:text-[#38BDF8] hover:underline"
                         >
                           {item.projectName}
                         </Link>
                       </td>
-                      <td className="py-3 text-xs text-slate-600">{item.periodicity}</td>
-                      <td className="py-3 text-xs text-slate-600">
-                        {item.outputFormat ?? 'VIDEO'} · {item.selectedStyle ?? 'INSTITUCIONAL'}
+                      <td className="py-3 text-xs text-slate-600 dark:text-[#CBD5E1]">{formatPeriodicity(item.periodicity, lang)}</td>
+                      <td className="py-3 text-xs text-slate-600 dark:text-[#CBD5E1]">
+                        {formatOutputFormat(item.outputFormat ?? 'VIDEO', lang)} · {formatVisualStyle(item.selectedStyle ?? 'INSTITUCIONAL', lang)}
                       </td>
-                      <td className="py-3 text-xs text-slate-600">{item.referencePeriod}</td>
+                      <td className="py-3 text-xs text-slate-600 dark:text-[#CBD5E1]">{item.referencePeriod}</td>
                       <td className="py-3">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-lagos-navy">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-[#1E293B] text-lagos-navy dark:text-[#38BDF8]">
                           {item.status === 'EXPORTED' && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-                          {item.status}
+                          {formatStatus(item.status, lang)}
                         </span>
                       </td>
                       <td className="py-3 text-right">
-                        <Link
-                          href={`/projetos/${item.projectId}/producoes/${item.id}`}
-                          className="text-xs font-bold text-lagos-navy hover:underline"
-                        >
-                          Abrir Estúdio →
-                        </Link>
+                        <div className="inline-flex items-center gap-3">
+                          <Link
+                            href={`/projetos/${item.projectId}/producoes/${item.id}`}
+                            className="text-xs font-bold text-lagos-navy dark:text-[#38BDF8] hover:underline"
+                          >
+                            {t.openStudio}
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            title={t.deleteVideo}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-[11px] font-semibold"
+                          >
+                            <Trash2 className="w-3 h-3" /> {t.deleteShort}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -275,6 +295,15 @@ export default function ProductionsIndexPage() {
           )}
         </div>
       </main>
+
+      <DeleteProductionModal
+        open={Boolean(deleteTarget)}
+        projectId={deleteTarget?.projectId ?? ''}
+        productionId={deleteTarget?.id ?? ''}
+        productionTitle={deleteTarget?.title ?? ''}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={reloadProductions}
+      />
 
       <SecurityFooter />
     </div>

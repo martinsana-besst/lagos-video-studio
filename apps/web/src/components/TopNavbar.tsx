@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Lock, LogOut, ShieldCheck, UserCircle2 } from 'lucide-react';
+import { Lock, LogOut, Moon, ShieldCheck, Sun, UserCircle2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { formatRole } from '@/lib/i18n';
+import { useLanguage } from './LanguageProvider';
+import { useTheme } from './ThemeProvider';
 
 export interface CurrentUser {
   userId: string;
@@ -14,14 +17,19 @@ export interface CurrentUser {
 }
 
 const DEV_SWITCH_PROFILES = [
-  { label: 'Ana · Admin Lagos (6 Contextos)', email: 'admin@lagos.studio' },
-  { label: 'Wanessa · Gestão de Projetos', email: 'gestao@lagos.studio' },
-  { label: 'Mariana · Analista FEBRABAN', email: 'mariana.analista@lagos.studio' },
-  { label: 'Roberto · Aprovador FEBRABAN', email: 'roberto.aprovador@lagos.studio' },
-  { label: 'Cliente FEBRABAN · Visualização', email: 'cliente.febraban@lagos.studio' },
-  { label: 'Carla · Analista Sergipe', email: 'sergipe.analista@lagos.studio' },
-  { label: 'João · Aprovador Sergipe', email: 'sergipe.aprovador@lagos.studio' },
-  { label: 'Lucas · Analista Lagos Interno', email: 'lucas.interno@lagos.studio' },
+  { label: 'Wanessa · Análise de Dados (Admin)', email: 'wanessa@lagos.studio' },
+  { label: 'Irma · Liderança (Admin)', email: 'irma@lagos.studio' },
+  { label: 'Bárbara · Liderança (Admin)', email: 'barbara@lagos.studio' },
+  { label: 'Larissa · Gestão de Projetos (Admin)', email: 'larissa@lagos.studio' },
+  { label: 'Ananda · Gestão de Projetos (Admin)', email: 'ananda@lagos.studio' },
+  { label: 'Ítalo · Gestão de Projetos', email: 'italo@lagos.studio' },
+  { label: 'Ana · Ciência de Dados (Analista)', email: 'ana@lagos.studio' },
+  { label: 'Gustavo · Ciência de Dados (Analista)', email: 'gustavo@lagos.studio' },
+  { label: 'Daniel Crespo · Ciência de Dados (Analista)', email: 'daniel.crespo@lagos.studio' },
+  { label: 'Hellen · Análise de Dados (Analista)', email: 'hellen@lagos.studio' },
+  { label: 'Jéssica · Análise de Dados (Analista)', email: 'jessica@lagos.studio' },
+  { label: 'James · Análise de Dados (Analista)', email: 'james@lagos.studio' },
+  { label: 'Ellen Alfredo · Análise de Dados (Analista)', email: 'ellen.alfredo@lagos.studio' },
 ];
 
 interface TopNavbarProps {
@@ -32,6 +40,8 @@ interface TopNavbarProps {
 
 export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: TopNavbarProps) {
   const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
+  const { lang, setLang, t } = useLanguage();
   const [switching, setSwitching] = useState(false);
 
   async function handleLogout() {
@@ -53,6 +63,8 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
     }
   }
 
+  const humanRole = formatRole(projectRoleLabel || user?.globalRole || 'ANALISTA', lang);
+
   return (
     <header className="bg-gradient-to-r from-[#111B73] to-[#17258F] text-white border-b border-white/10 shadow-sm">
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
@@ -66,23 +78,21 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
             <span>S</span>
           </Link>
           <div className="hidden sm:block">
-            <div className="text-sm font-semibold leading-tight">
-              Estúdio de Vídeos Automatizados
-            </div>
+            <div className="text-sm font-semibold leading-tight">{t.studioTitle}</div>
             <div className="text-[10px] tracking-[0.14em] uppercase text-white/65">
-              LAGOS DATA INTELLIGENCE
+              {t.brandSubtitle}
             </div>
           </div>
         </div>
 
-        <nav className="flex items-center gap-5 text-sm">
+        <nav className="flex items-center gap-4 text-sm">
           <Link
             href="/"
             className={`transition-colors ${
               activeTab === 'contextos' ? 'text-white font-semibold' : 'text-white/70 hover:text-white'
             }`}
           >
-            Contextos
+            {t.navClients}
           </Link>
           <Link
             href="/producoes"
@@ -90,7 +100,7 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
               activeTab === 'producoes' ? 'text-white font-semibold' : 'text-white/70 hover:text-white'
             }`}
           >
-            Produções
+            {t.navProductions}
           </Link>
           <Link
             href="/fila"
@@ -98,7 +108,7 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
               activeTab === 'fila' ? 'text-lagos-cyan font-semibold' : 'text-white/70 hover:text-white'
             }`}
           >
-            Fila de Produção
+            {t.navQueue}
           </Link>
           {user && (user.globalRole === 'ADMIN_LAGOS' || user.globalRole === 'GESTAO_PROJETOS') && (
             <Link
@@ -108,47 +118,95 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
               }`}
             >
               <ShieldCheck className="w-4 h-4" />
-              Admin &amp; Drive
+              {t.navAdmin}
             </Link>
           )}
-          {user && (
-            <div className="flex items-center gap-3 pl-4 border-l border-white/15">
-              <select
-                aria-label="Trocar Perfil (Dev)"
-                title="Trocar Perfil de Teste (Seed)"
-                disabled={switching}
-                value={DEV_SWITCH_PROFILES.some((p) => p.email === user.email) ? user.email : ''}
-                onChange={(e) => void handleSwitchProfile(e.target.value)}
-                className="hidden md:block rounded-lg bg-white/10 border border-white/15 px-2.5 py-1 text-xs text-white focus:outline-none"
-              >
-                <option value="" disabled className="text-slate-900">
-                  Trocar perfil...
-                </option>
-                {DEV_SWITCH_PROFILES.map((p) => (
-                  <option key={p.email} value={p.email} className="text-slate-900">
-                    {p.label}
-                  </option>
-                ))}
-              </select>
 
-              <div className="flex items-center gap-2">
-                <UserCircle2 className="w-5 h-5 text-lagos-cyan" />
-                <div className="leading-tight text-right">
-                  <div className="text-xs font-semibold">{user.name}</div>
-                  <div className="text-[11px] text-white/70">
-                    {projectRoleLabel || user.globalRole}
-                  </div>
-                </div>
-              </div>
+          <div className="flex items-center gap-2 pl-3 border-l border-white/15">
+            {/* Seletor rápido de idioma PT | EN */}
+            <div
+              className="inline-flex items-center rounded-lg bg-white/10 border border-white/15 p-0.5 text-[11px] font-bold"
+              role="group"
+              aria-label="Idioma / Language"
+            >
               <button
-                onClick={handleLogout}
-                title="Sair"
-                className="p-1.5 rounded-md hover:bg-white/10 text-white/75 hover:text-white transition-colors"
+                type="button"
+                onClick={() => setLang('pt')}
+                className={`px-2 py-1 rounded-md transition-colors ${
+                  lang === 'pt' ? 'bg-white text-lagos-navy' : 'text-white/75 hover:text-white'
+                }`}
               >
-                <LogOut className="w-4 h-4" />
+                PT
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2 py-1 rounded-md transition-colors ${
+                  lang === 'en' ? 'bg-white text-lagos-navy' : 'text-white/75 hover:text-white'
+                }`}
+              >
+                EN
               </button>
             </div>
-          )}
+
+            {/* Alternador Claro / Escuro */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? t.lightMode : t.darkMode}
+              aria-label={theme === 'dark' ? t.lightMode : t.darkMode}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white transition-colors"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-amber-300" />
+                  <span className="hidden lg:inline">{t.lightMode}</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-lagos-cyan" />
+                  <span className="hidden lg:inline">{t.darkMode}</span>
+                </>
+              )}
+            </button>
+
+            {user && (
+              <div className="flex items-center gap-2.5 ml-1">
+                <select
+                  aria-label={t.switchProfile}
+                  title={t.switchProfile}
+                  disabled={switching}
+                  value={DEV_SWITCH_PROFILES.some((p) => p.email === user.email) ? user.email : ''}
+                  onChange={(e) => void handleSwitchProfile(e.target.value)}
+                  className="hidden xl:block rounded-lg bg-white/10 border border-white/15 px-2.5 py-1 text-xs text-white focus:outline-none"
+                >
+                  <option value="" disabled className="text-slate-900">
+                    {t.switchProfile}...
+                  </option>
+                  {DEV_SWITCH_PROFILES.map((p) => (
+                    <option key={p.email} value={p.email} className="text-slate-900">
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center gap-2">
+                  <UserCircle2 className="w-5 h-5 text-lagos-cyan" />
+                  <div className="leading-tight text-right">
+                    <div className="text-xs font-semibold">{user.name}</div>
+                    <div className="text-[11px] text-white/70">{humanRole}</div>
+                  </div>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  title={t.logout}
+                  className="p-1.5 rounded-md hover:bg-white/10 text-white/75 hover:text-white transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </nav>
       </div>
     </header>
@@ -156,14 +214,15 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
 }
 
 export function SecurityFooter() {
+  const { t } = useLanguage();
   return (
-    <footer className="mt-auto border-t border-slate-200 bg-white">
-      <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between text-xs text-slate-500">
+    <footer className="mt-auto border-t border-slate-200 bg-white dark:border-[#2D3748] dark:bg-[#111827]">
+      <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between text-xs text-slate-500 dark:text-[#94A3B8]">
         <span className="flex items-center gap-1.5">
-          <Lock className="w-3.5 h-3.5 text-lagos-navy" />
-          Ambiente seguro · Dados isolados por contexto (PostgreSQL RLS + S3)
+          <Lock className="w-3.5 h-3.5 text-lagos-navy dark:text-lagos-cyan" />
+          {t.footerSecurity}
         </span>
-        <span>Lagos Data Intelligence / Estúdio de Vídeos</span>
+        <span>{t.footerBrand}</span>
       </div>
     </footer>
   );

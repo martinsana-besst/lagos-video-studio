@@ -8,7 +8,7 @@ import {
   SystemSettingsUpdateSchema,
 } from '@lagos/shared';
 import type { DatabaseClient } from '../db/client.js';
-import { systemSettings, users } from '../db/schema.js';
+import { projectMemberships, systemSettings, users } from '../db/schema.js';
 import { hashPassword } from '../lib/crypto.js';
 import { buildRequireAuth } from '../middleware/auth.js';
 
@@ -30,7 +30,12 @@ export function registerSystemRoutes(
       .where(eq(systemSettings.id, 'default'))
       .limit(1);
 
-    return reply.send({ settings });
+    return reply.send({
+      settings,
+      integrations: {
+        elevenLabsConfigured: Boolean(process.env.ELEVENLABS_API_KEY?.trim()),
+      },
+    });
   });
 
   // RF-E04 / RF-E05: Pasta única no Google Drive definida pela Gestão de Projetos / Admin
@@ -76,9 +81,37 @@ export function registerSystemRoutes(
         isActive: users.isActive,
         createdAt: users.createdAt,
       })
-      .from(users);
+      .from(users)
+      .where(eq(users.isActive, true));
 
-    return reply.send({ users: rows });
+    const memberships = await db
+      .select({
+        userId: projectMemberships.userId,
+        role: projectMemberships.role,
+      })
+      .from(projectMemberships);
+
+    const roleByUser = new Map<string, string>();
+    for (const m of memberships) {
+      if (!roleByUser.has(m.userId)) {
+        roleByUser.set(m.userId, m.role);
+      }
+    }
+
+    const roleWeight = (displayRole: string) =>
+      displayRole === 'ADMIN_LAGOS' ? 0 : displayRole === 'GESTAO_PROJETOS' ? 1 : 2;
+
+    const enriched = rows
+      .map((u) => {
+        const displayRole =
+          u.globalRole === 'ADMIN_LAGOS' || u.globalRole === 'GESTAO_PROJETOS'
+            ? u.globalRole
+            : roleByUser.get(u.id) ?? 'ANALISTA';
+        return { ...u, displayRole };
+      })
+      .sort((a, b) => roleWeight(a.displayRole) - roleWeight(b.displayRole));
+
+    return reply.send({ users: enriched });
   });
 
   app.post('/api/admin/users', { preHandler: requireAuth }, async (request, reply) => {

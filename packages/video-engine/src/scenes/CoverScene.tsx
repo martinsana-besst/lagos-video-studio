@@ -1,6 +1,8 @@
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, Periodicity, ScriptScene, VisualStyle } from '@lagos/shared';
+import { LagosRadar } from '../components/LagosRadar.js';
+import { createSceneCueCalculator } from '../components/sceneTiming.js';
 import { getStylePalette } from '../types.js';
 
 interface SceneProps {
@@ -10,14 +12,15 @@ interface SceneProps {
   periodicity?: Periodicity;
   visualStyle: VisualStyle;
   brandKit: BrandKit;
+  sceneDurationInFrames?: number;
 }
 
 const PERIODICITY_TITLE: Record<Periodicity, string> = {
-  MONTHLY: 'RELATÓRIO MENSAL DE MÍDIA',
-  WEEKLY: 'COMPILAÇÃO SEMANAL DE MÍDIA',
-  QUARTERLY: 'CONSOLIDAÇÃO TRIMESTRAL',
-  DAILY: 'RELATÓRIO DIÁRIO DE MÍDIA',
-  ON_DEMAND: 'PRODUÇÃO SOB DEMANDA',
+  MONTHLY: 'RELATÓRIO DE ENTREGAS · MENSAL',
+  WEEKLY: 'RELATÓRIO DE ENTREGAS · SEMANAL',
+  QUARTERLY: 'RELATÓRIO DE ENTREGAS · TRIMESTRAL',
+  DAILY: 'RELATÓRIO DE ENTREGAS · DIÁRIO',
+  ON_DEMAND: 'RELATÓRIO DE ENTREGAS · SOB DEMANDA',
 };
 
 export const CoverScene: React.FC<SceneProps> = ({
@@ -27,14 +30,22 @@ export const CoverScene: React.FC<SceneProps> = ({
   periodicity = 'MONTHLY',
   visualStyle,
   brandKit,
+  sceneDurationInFrames,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const palette = getStylePalette(visualStyle, brandKit);
+  const { cue } = createSceneCueCalculator(sceneDurationInFrames, fps);
 
-  const slideUp = spring({ frame, fps, config: { damping: 16, stiffness: 90 } });
-  const opacity = interpolate(frame, [0, 15], [0, 1], { extrapolateRight: 'clamp' });
-  const translateY = interpolate(slideUp, [0, 1], [40, 0]);
+  const kickerSpring = spring({ frame, fps, config: { damping: 18, stiffness: 100 } });
+  const titleSpring = spring({ frame: Math.max(0, frame - cue(0.06)), fps, config: { damping: 17, stiffness: 90 } });
+  const subSpring = spring({ frame: Math.max(0, frame - cue(0.18)), fps, config: { damping: 18, stiffness: 95 } });
+  const radarSpring = spring({ frame: Math.max(0, frame - cue(0.05)), fps, config: { damping: 20, stiffness: 80 } });
+
+  const lineWidth = interpolate(frame, [cue(0.1), cue(0.32)], [0, 128], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
 
   return (
     <div
@@ -43,113 +54,104 @@ export const CoverScene: React.FC<SceneProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '150px 96px 140px',
-        gap: 64,
-        opacity,
-        transform: `translateY(${translateY}px)`,
+        padding: '130px 92px 120px',
+        gap: 56,
+        zIndex: 5,
       }}
     >
-      <div style={{ flex: 1.2 }}>
+      {/* Bloco Tipográfico Esquerdo */}
+      <div style={{ flex: 1.25, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div
           style={{
-            color: palette.accent,
+            color: palette.magenta,
             fontSize: 22,
-            fontWeight: 700,
-            letterSpacing: '0.16em',
+            fontWeight: 800,
+            letterSpacing: '0.18em',
             textTransform: 'uppercase',
-            marginBottom: 18,
+            opacity: interpolate(kickerSpring, [0, 1], [0, 1]),
+            transform: `translateY(${interpolate(kickerSpring, [0, 1], [28, 0])}px)`,
           }}
         >
-          {PERIODICITY_TITLE[periodicity]} · {referencePeriod}
+          {clientName.toUpperCase()} · {PERIODICITY_TITLE[periodicity]}
         </div>
+
         <h1
           style={{
             color: palette.textPrimary,
-            fontSize: 84,
-            lineHeight: 1.04,
+            fontSize: 74,
+            lineHeight: 1.06,
             fontWeight: 800,
             margin: 0,
             fontFamily: `${brandKit.headingFont}, Space Grotesk, sans-serif`,
+            opacity: interpolate(titleSpring, [0, 1], [0, 1]),
+            transform: `translateY(${interpolate(titleSpring, [0, 1], [36, 0])}px)`,
           }}
         >
-          {clientName}
+          {scene.onScreenTitle || clientName}
         </h1>
-        <h2
-          style={{
-            color: palette.textPrimary,
-            fontSize: 44,
-            lineHeight: 1.2,
-            fontWeight: 500,
-            marginTop: 22,
-            marginBottom: 28,
-            opacity: 0.92,
-          }}
-        >
-          {scene.onScreenTitle}
-        </h2>
+
         <div
           style={{
-            width: 110,
-            height: 6,
+            width: lineWidth,
+            height: 5,
             borderRadius: 99,
-            backgroundColor: brandKit.accentColor,
-            marginBottom: 28,
+            background: `linear-gradient(90deg, ${palette.magenta} 0%, ${palette.accent} 100%)`,
+            marginTop: 6,
+            marginBottom: 6,
           }}
         />
-        <p
+
+        <div
           style={{
-            color: palette.textMuted,
-            fontSize: 26,
-            lineHeight: 1.45,
-            maxWidth: 820,
-            margin: 0,
+            opacity: interpolate(subSpring, [0, 1], [0, 1]),
+            transform: `translateY(${interpolate(subSpring, [0, 1], [24, 0])}px)`,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
           }}
         >
-          {scene.onScreenSubtitle || scene.narrationText}
-        </p>
+          <div
+            style={{
+              color: palette.accent,
+              fontSize: 28,
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+            }}
+          >
+            Período: {referencePeriod}
+          </div>
+          <p
+            style={{
+              color: palette.textMuted,
+              fontSize: 25,
+              lineHeight: 1.45,
+              maxWidth: 780,
+              margin: 0,
+            }}
+          >
+            {scene.onScreenSubtitle || scene.narrationText}
+          </p>
+        </div>
       </div>
 
-      {/* Decorative Executive Radar Card */}
+      {/* Radar Institucional Lagos à Direita */}
       <div
         style={{
-          width: 460,
-          height: 460,
-          borderRadius: 28,
-          backgroundColor: palette.cardBg,
-          border: `1px solid ${palette.isLight ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.15)'}`,
+          flex: 0.9,
           display: 'flex',
-          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: 36,
-          boxShadow: palette.isLight ? '0 20px 50px rgba(15,23,42,0.08)' : 'none',
+          opacity: interpolate(radarSpring, [0, 1], [0, 1]),
+          transform: `scale(${interpolate(radarSpring, [0, 1], [0.88, 1])})`,
         }}
       >
-        <svg width="300" height="300" viewBox="0 0 240 240">
-          {[95, 70, 45, 20].map((r) => (
-            <polygon
-              key={r}
-              points={`120,${120 - r} ${120 + r * 0.95},${120 - r * 0.31} ${120 + r * 0.59},${120 + r * 0.81} ${120 - r * 0.59},${120 + r * 0.81} ${120 - r * 0.95},${120 - r * 0.31}`}
-              fill="none"
-              stroke={palette.isLight ? 'rgba(25,31,108,0.18)' : 'rgba(255,255,255,0.18)'}
-              strokeWidth="1.5"
-            />
-          ))}
-          <polygon
-            points="120,34 196,95 168,186 72,172 52,96"
-            fill="rgba(0, 210, 211, 0.18)"
-            stroke="#00D2D3"
-            strokeWidth="3"
-          />
-          <circle cx="120" cy="34" r="6" fill="#00D2D3" />
-          <circle cx="196" cy="95" r="6" fill="#E11D48" />
-          <circle cx="168" cy="186" r="6" fill="#00D2D3" />
-          <circle cx="72" cy="172" r="6" fill="#10B981" />
-          <circle cx="52" cy="96" r="6" fill="#00D2D3" />
-        </svg>
-        <div style={{ color: palette.textMuted, fontSize: 18, fontWeight: 600, marginTop: 12 }}>
-          Análise validada na fonte · {visualStyle}
-        </div>
+        <LagosRadar
+          size={520}
+          opacity={0.95}
+          accentColor={palette.accent}
+          magentaColor={palette.magenta}
+          isLightTheme={palette.isLight}
+        />
       </div>
     </div>
   );

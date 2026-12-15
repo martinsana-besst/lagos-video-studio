@@ -1,14 +1,14 @@
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
-  assertManualEditingAllowed,
   canApproveScript,
   canEditProduction,
-  type EditingMode,
+  clampSpeechRate,
   GenerateScriptBodySchema,
   ManualScriptEditSchema,
   type Periodicity,
   PromptEditSchema,
+  UpdateSpeechRateSchema,
 } from '@lagos/shared';
 import type { DatabaseClient } from '../db/client.js';
 import { withProjectContext } from '../db/rls.js';
@@ -329,6 +329,75 @@ export function registerScriptRoutes(
     },
   );
 
+  // RF-R05 / Assistente IA: Gerar 4 a 6 sugestões inteligentes de prompts contextualizadas ao relatório carregado
+  app.get(
+    '/api/projects/:projectId/productions/:productionId/prompt-suggestions',
+    { preHandler: [requireAuth, requireProjectAccess] },
+    async (request, reply) => {
+      const { project } = request.projectAccess!;
+      const { productionId } = request.params as { productionId: string };
+
+      const payload = await withProjectContext(db, project.id, async (tx) => {
+        const [production] = await tx
+          .select()
+          .from(productions)
+          .where(eq(productions.id, productionId))
+          .limit(1);
+        if (!production) return null;
+
+        const docs = await tx
+          .select()
+          .from(sourceDocuments)
+          .where(eq(sourceDocuments.productionId, productionId))
+          .orderBy(desc(sourceDocuments.createdAt));
+        const indicators = await tx
+          .select()
+          .from(extractedIndicators)
+          .where(eq(extractedIndicators.productionId, productionId));
+        const [analytics] = await tx
+          .select()
+          .from(productionAnalytics)
+          .where(eq(productionAnalytics.productionId, productionId))
+          .limit(1);
+
+        return { production, docs, indicators, analytics };
+      });
+
+      if (!payload) {
+        return reply.status(404).send({ code: 'PRODUCTION_NOT_FOUND', message: 'Produção não encontrada.' });
+      }
+
+      const suggestions = await ai.suggestScriptPrompts({
+        projectName: project.name,
+        clientName: project.clientName,
+        referencePeriod: payload.production.referencePeriod,
+        periodicity: payload.production.periodicity as Periodicity,
+        segments: payload.docs.flatMap((d) => d.segmentsJson),
+        indicators: payload.indicators.map((i) => ({
+          id: i.id,
+          indicatorKey: i.indicatorKey,
+          label: i.label,
+          valueText: i.valueText,
+          numericValue: i.numericValue,
+          unit: i.unit,
+          deltaText: i.deltaText,
+          category: i.category as 'KPI',
+          sourcePage: i.sourcePage,
+          sourceExcerpt: i.sourceExcerpt,
+        })),
+        analytics: payload.analytics
+          ? {
+              completeness: payload.analytics.completenessJson,
+              comparisons: payload.analytics.comparisonsJson,
+              trends: payload.analytics.trendsJson,
+            }
+          : undefined,
+      });
+
+      return reply.send({ suggestions });
+    },
+  );
+
   // RF-R05: Edição exclusivamente via prompt em linguagem natural (sem editor manual)
   app.post(
     '/api/projects/:projectId/productions/:productionId/prompt-edit',
@@ -467,16 +536,6 @@ export function registerScriptRoutes(
       }
 
       const result = await withProjectContext(db, project.id, async (tx) => {
-        const [cfg] = await tx
-          .select()
-          .from(projectConfigs)
-          .where(eq(projectConfigs.projectId, project.id))
-          .limit(1);
-        assertManualEditingAllowed({
-          editingMode: (cfg?.editingMode as EditingMode | undefined) ?? 'PROMPT_ONLY',
-          ricModePaused: cfg?.ricModePaused ?? true,
-        });
-
         const [production] = await tx
           .select()
           .from(productions)
@@ -511,7 +570,9 @@ export function registerScriptRoutes(
           .where(eq(scriptVersions.id, currentScript.id));
 
         const nextVersionNumber = currentScript.versionNumber + 1;
-        const totalDurationSec = normalizedScenes.reduce((acc, s) => acc + s.durationSec, 0);
+        const totalDurationSec = Math.round(
+          normalizedScenes.reduce((acc, s) => acc + s.durationSec, 0),
+        );
         const summary =
           parsed.data.changeSummary?.trim() ||
           `Edição direta de cenas (${normalizedScenes.length} cenas · ${totalDurationSec}s)`;
@@ -538,6 +599,9 @@ export function registerScriptRoutes(
             status: 'SCRIPT_DRAFT',
             currentScriptVersionId: newVersion.id,
             currentRenderJobId: null,
+            ...(parsed.data.speechRate !== undefined
+              ? { speechRate: clampSpeechRate(parsed.data.speechRate) }
+              : {}),
             updatedAt: new Date(),
           })
           .where(eq(productions.id, productionId));
@@ -568,6 +632,108 @@ export function registerScriptRoutes(
       }
 
       return reply.status(201).send(result);
+    },
+  );
+
+  // Ajuste e persistência de velocidade da narração/cenas (0.75x .. 1.50x)
+  app.patch(
+    '/api/projects/:projectId/productions/:productionId/speech-rate',
+    { preHandler: [requireAuth, requireProjectAccess] },
+    async (request, reply) => {
+      const user = request.authUser!;
+      const { project, projectRole } = request.projectAccess!;
+      const { productionId } = request.params as { productionId: string };
+
+      if (!canEditProduction(user, projectRole)) {
+        return reply.status(403).send({
+          code: 'FORBIDDEN_SPEECH_RATE',
+          message: 'Sem permissão para ajustar a velocidade desta produção.',
+        });
+      }
+
+      const parsed = UpdateSpeechRateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          code: 'VALIDATION_ERROR',
+          message: 'Velocidade inválida. Utilize valores entre 0.75x e 1.50x.',
+          issues: parsed.error.issues,
+        });
+      }
+
+      const rate = clampSpeechRate(parsed.data.speechRate);
+      const sceneRates = parsed.data.sceneRates ?? {};
+
+      const result = await withProjectContext(db, project.id, async (tx) => {
+        const [production] = await tx
+          .select()
+          .from(productions)
+          .where(eq(productions.id, productionId))
+          .limit(1);
+        if (!production) return { error: 'NOT_FOUND' as const };
+
+        const [updatedProduction] = await tx
+          .update(productions)
+          .set({
+            speechRate: rate,
+            updatedAt: new Date(),
+          })
+          .where(eq(productions.id, productionId))
+          .returning();
+
+        let updatedScript: typeof scriptVersions.$inferSelect | null = null;
+        if (production.currentScriptVersionId && Object.keys(sceneRates).length > 0) {
+          const [curScript] = await tx
+            .select()
+            .from(scriptVersions)
+            .where(eq(scriptVersions.id, production.currentScriptVersionId))
+            .limit(1);
+          if (curScript) {
+            const nextScenes = curScript.scenesJson.map((scene) => {
+              const key = String(scene.sceneNumber);
+              if (!(key in sceneRates)) return scene;
+              const overrideVal = sceneRates[key];
+              return {
+                ...scene,
+                speechRate: overrideVal === null ? null : clampSpeechRate(overrideVal),
+              };
+            });
+            const [savedScript] = await tx
+              .update(scriptVersions)
+              .set({ scenesJson: nextScenes })
+              .where(eq(scriptVersions.id, curScript.id))
+              .returning();
+            updatedScript = savedScript;
+          }
+        }
+
+        await recordHistory(tx, {
+          projectId: project.id,
+          productionId,
+          actionType: 'SPEECH_RATE_UPDATED',
+          summary: `Velocidade ajustada para ${rate.toFixed(2)}x por ${user.name}`,
+          details: {
+            speechRate: rate,
+            sceneRates,
+          },
+          actor: user,
+          actorProjectRole: projectRole,
+        });
+
+        return {
+          speechRate: rate,
+          production: updatedProduction,
+          scriptVersion: updatedScript,
+        };
+      });
+
+      if ('error' in result) {
+        return reply.status(404).send({
+          code: 'PRODUCTION_NOT_FOUND',
+          message: 'Produção não encontrada.',
+        });
+      }
+
+      return reply.send(result);
     },
   );
 
@@ -691,6 +857,63 @@ export function registerScriptRoutes(
       }
 
       return reply.send(result);
+    },
+  );
+
+  // Limpar / apagar o roteiro inteiro da produção para reiniciar a geração
+  app.delete(
+    '/api/projects/:projectId/productions/:productionId/scripts',
+    { preHandler: [requireAuth, requireProjectAccess] },
+    async (request, reply) => {
+      const user = request.authUser!;
+      const { project, projectRole } = request.projectAccess!;
+      const { productionId } = request.params as { productionId: string };
+
+      if (!canEditProduction(user, projectRole)) {
+        return reply.status(403).send({
+          code: 'FORBIDDEN_CLEAR_SCRIPT',
+          message: 'Sem permissão para limpar roteiro.',
+        });
+      }
+
+      const cleared = await withProjectContext(db, project.id, async (tx) => {
+        const [production] = await tx
+          .select()
+          .from(productions)
+          .where(eq(productions.id, productionId))
+          .limit(1);
+        if (!production) return null;
+
+        await tx
+          .update(productions)
+          .set({
+            currentScriptVersionId: null,
+            currentRenderJobId: null,
+            status: 'VALIDATED',
+            updatedAt: new Date(),
+          })
+          .where(eq(productions.id, productionId));
+
+        await tx.delete(scriptVersions).where(eq(scriptVersions.productionId, productionId));
+
+        await recordHistory(tx, {
+          projectId: project.id,
+          productionId,
+          actionType: 'SCRIPT_CLEARED',
+          summary: `Roteiro limpo por ${user.name} para nova geração`,
+          details: {},
+          actor: user,
+          actorProjectRole: projectRole,
+        });
+
+        return { cleared: true };
+      });
+
+      if (!cleared) {
+        return reply.status(404).send({ code: 'PRODUCTION_NOT_FOUND', message: 'Produção não encontrada.' });
+      }
+
+      return reply.send(cleared);
     },
   );
 }

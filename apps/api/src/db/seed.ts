@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { eq } from 'drizzle-orm';
+import { eq, ilike, or } from 'drizzle-orm';
 import {
   DEFAULT_LAGOS_BRAND,
   ELEVENLABS_PTBR_VOICES,
@@ -63,27 +63,178 @@ export const DEFAULT_SPREADSHEET_MAPPING: SpreadsheetMapping = {
   formulaPolicy: 'USE_CALCULATED_WITH_WARNING',
 };
 
+export interface OfficialTeamMember {
+  name: string;
+  area: string;
+  email: string;
+  globalRole: 'ADMIN_LAGOS' | 'GESTAO_PROJETOS' | 'USER';
+  projectRole: 'PROJECT_ADMIN' | 'ANALISTA';
+  tag: 'ADMIN_LAGOS' | 'GESTAO_PROJETOS' | 'ANALISTA';
+  isDefaultOpeningUser?: boolean;
+}
+
+export const OFFICIAL_LAGOS_TEAM: OfficialTeamMember[] = [
+  // 1. Administradores (ADMIN_LAGOS)
+  {
+    name: 'Wanessa · Análise de Dados',
+    area: 'Análise de Dados',
+    email: 'wanessa@lagos.studio',
+    globalRole: 'ADMIN_LAGOS',
+    projectRole: 'PROJECT_ADMIN',
+    tag: 'ADMIN_LAGOS',
+    isDefaultOpeningUser: true,
+  },
+  {
+    name: 'Irma · Liderança',
+    area: 'Liderança',
+    email: 'irma@lagos.studio',
+    globalRole: 'ADMIN_LAGOS',
+    projectRole: 'PROJECT_ADMIN',
+    tag: 'ADMIN_LAGOS',
+  },
+  {
+    name: 'Bárbara · Liderança',
+    area: 'Liderança',
+    email: 'barbara@lagos.studio',
+    globalRole: 'ADMIN_LAGOS',
+    projectRole: 'PROJECT_ADMIN',
+    tag: 'ADMIN_LAGOS',
+  },
+  {
+    name: 'Larissa · Gestão de Projetos',
+    area: 'Gestão de Projetos',
+    email: 'larissa@lagos.studio',
+    globalRole: 'ADMIN_LAGOS',
+    projectRole: 'PROJECT_ADMIN',
+    tag: 'ADMIN_LAGOS',
+  },
+  {
+    name: 'Ananda · Gestão de Projetos',
+    area: 'Gestão de Projetos',
+    email: 'ananda@lagos.studio',
+    globalRole: 'ADMIN_LAGOS',
+    projectRole: 'PROJECT_ADMIN',
+    tag: 'ADMIN_LAGOS',
+  },
+  // 2. Gestão de Projetos (GESTAO_PROJETOS)
+  {
+    name: 'Ítalo · Gestão de Projetos',
+    area: 'Gestão de Projetos',
+    email: 'italo@lagos.studio',
+    globalRole: 'GESTAO_PROJETOS',
+    projectRole: 'PROJECT_ADMIN',
+    tag: 'GESTAO_PROJETOS',
+  },
+  // 3. Analistas (ANALISTA)
+  {
+    name: 'Ana · Ciência de Dados',
+    area: 'Ciência de Dados',
+    email: 'ana@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+  {
+    name: 'Gustavo · Ciência de Dados',
+    area: 'Ciência de Dados',
+    email: 'gustavo@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+  {
+    name: 'Daniel Crespo · Ciência de Dados',
+    area: 'Ciência de Dados',
+    email: 'daniel.crespo@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+  {
+    name: 'Hellen · Análise de Dados',
+    area: 'Análise de Dados',
+    email: 'hellen@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+  {
+    name: 'Jéssica · Análise de Dados',
+    area: 'Análise de Dados',
+    email: 'jessica@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+  {
+    name: 'James · Análise de Dados',
+    area: 'Análise de Dados',
+    email: 'james@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+  {
+    name: 'Ellen Alfredo · Análise de Dados',
+    area: 'Análise de Dados',
+    email: 'ellen.alfredo@lagos.studio',
+    globalRole: 'USER',
+    projectRole: 'ANALISTA',
+    tag: 'ANALISTA',
+  },
+];
+
 export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string): Promise<SeededContext> {
   const passwordHash = hashPassword('Senha@123');
+  const isVitest = process.env.VITEST === 'true';
 
-  const ensureUser = async (name: string, email: string, globalRole: string) => {
+  // Remove qualquer registro da usuária Dandara
+  await db
+    .delete(users)
+    .where(or(ilike(users.name, '%dandara%'), ilike(users.email, '%dandara%')));
+
+  const ensureUser = async (name: string, email: string, globalRole: string, isActive = true) => {
     const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    if (existing.length > 0) return existing[0];
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(users)
+        .set({ name, globalRole, isActive })
+        .where(eq(users.id, existing[0].id))
+        .returning();
+      return updated;
+    }
     const [created] = await db
       .insert(users)
-      .values({ name, email, passwordHash, globalRole })
+      .values({ name, email, passwordHash, globalRole, isActive })
       .returning();
     return created;
   };
 
-  const adminUser = await ensureUser('Ana · Admin Lagos', 'admin@lagos.studio', 'ADMIN_LAGOS');
-  const gestaoUser = await ensureUser('Wanessa · Gestão de Projetos', 'gestao@lagos.studio', 'GESTAO_PROJETOS');
-  const febrabanAnalista = await ensureUser('Mariana Costa', 'mariana.analista@lagos.studio', 'USER');
-  const febrabanAprovador = await ensureUser('Roberto Almeida', 'roberto.aprovador@lagos.studio', 'USER');
-  const febrabanCliente = await ensureUser('Cliente FEBRABAN · Visualização', 'cliente.febraban@lagos.studio', 'USER');
-  const lagosInternoAnalista = await ensureUser('Lucas Mendes', 'lucas.interno@lagos.studio', 'USER');
-  const sergipeAnalista = await ensureUser('Carla Santana · Analista Sergipe', 'sergipe.analista@lagos.studio', 'USER');
-  const sergipeAprovador = await ensureUser('João Vieira · Aprovador Sergipe', 'sergipe.aprovador@lagos.studio', 'USER');
+  // 13 integrantes oficiais da Lagos (sempre ativos)
+  const officialUsers: Array<{
+    member: OfficialTeamMember;
+    record: typeof users.$inferSelect;
+  }> = [];
+  for (const member of OFFICIAL_LAGOS_TEAM) {
+    const record = await ensureUser(member.name, member.email, member.globalRole, true);
+    officialUsers.push({ member, record });
+  }
+
+  const wanessaUser = officialUsers.find((u) => u.member.email === 'wanessa@lagos.studio')!.record;
+  const italoUser = officialUsers.find((u) => u.member.email === 'italo@lagos.studio')!.record;
+
+  // Contas de fixture legadas: mantidas ativas apenas dentro da suíte Vitest para compatibilidade
+  const legacyAdmin = await ensureUser('Ana · Admin Lagos', 'admin@lagos.studio', 'ADMIN_LAGOS', isVitest);
+  const legacyGestao = await ensureUser('Wanessa · Gestão de Projetos', 'gestao@lagos.studio', 'GESTAO_PROJETOS', isVitest);
+  const febrabanAnalista = await ensureUser('Mariana Costa', 'mariana.analista@lagos.studio', 'USER', isVitest);
+  const febrabanAprovador = await ensureUser('Roberto Almeida', 'roberto.aprovador@lagos.studio', 'USER', isVitest);
+  const febrabanCliente = await ensureUser('Cliente FEBRABAN · Visualização', 'cliente.febraban@lagos.studio', 'USER', isVitest);
+  const lagosInternoAnalista = await ensureUser('Lucas Mendes', 'lucas.interno@lagos.studio', 'USER', isVitest);
+  const sergipeAnalista = await ensureUser('Carla Santana · Analista Sergipe', 'sergipe.analista@lagos.studio', 'USER', isVitest);
+  const sergipeAprovador = await ensureUser('João Vieira · Aprovador Sergipe', 'sergipe.aprovador@lagos.studio', 'USER', isVitest);
+
+  const adminUser = isVitest ? legacyAdmin : wanessaUser;
+  const gestaoUser = isVitest ? legacyGestao : italoUser;
 
   const existingSettings = await db
     .select()
@@ -94,10 +245,19 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     await db.insert(systemSettings).values({
       id: 'default',
       driveExportFolderId: defaultDriveFolderId,
-      driveExportFolderName: 'Lagos · Pasta Única de Vídeos Gerados',
+      driveExportFolderName: 'Lagos · Pasta Raiz Oficial no Drive',
       lagosBrandJson: DEFAULT_LAGOS_BRAND,
-      updatedBy: gestaoUser.id,
+      updatedBy: wanessaUser.id,
     });
+  } else if (existingSettings[0].driveExportFolderId === '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe') {
+    await db
+      .update(systemSettings)
+      .set({
+        driveExportFolderId: defaultDriveFolderId,
+        driveExportFolderName: 'Lagos · Pasta Raiz Oficial no Drive',
+        updatedBy: wanessaUser.id,
+      })
+      .where(eq(systemSettings.id, 'default'));
   }
 
   const ensureProject = async (spec: {
@@ -109,15 +269,27 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     isInternal: boolean;
     status?: string;
     clientDriveFolderId?: string | null;
+    driveSubfolderName: string;
     pendingFieldsJson?: string[];
   }) => {
     const existing = await db.select().from(projects).where(eq(projects.slug, spec.slug)).limit(1);
     if (existing.length > 0) {
       const current = existing[0];
-      if (!current.clientDriveFolderId && spec.clientDriveFolderId) {
+      const patch: Partial<typeof projects.$inferInsert> = {};
+      if (
+        (!current.clientDriveFolderId ||
+          current.clientDriveFolderId === '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe') &&
+        spec.clientDriveFolderId
+      ) {
+        patch.clientDriveFolderId = spec.clientDriveFolderId;
+      }
+      if (!current.driveSubfolderName || current.driveSubfolderName === 'LAGOS') {
+        patch.driveSubfolderName = spec.driveSubfolderName;
+      }
+      if (Object.keys(patch).length > 0) {
         const [updated] = await db
           .update(projects)
-          .set({ clientDriveFolderId: spec.clientDriveFolderId })
+          .set(patch)
           .where(eq(projects.id, current.id))
           .returning();
         return { project: updated, created: false };
@@ -135,6 +307,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
         isInternal: spec.isInternal,
         status: spec.status ?? 'ACTIVE',
         clientDriveFolderId: spec.clientDriveFolderId ?? null,
+        driveSubfolderName: spec.driveSubfolderName,
         pendingFieldsJson: spec.pendingFieldsJson ?? [],
       })
       .returning();
@@ -148,7 +321,8 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     categoryLabel: 'RELATÓRIOS EXECUTIVOS',
     description: 'Mensal (principal), semanal compilado (seg–dom) e consolidação trimestral',
     isInternal: false,
-    clientDriveFolderId: '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe',
+    clientDriveFolderId: '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5',
+    driveSubfolderName: 'FEBRABAN',
   });
   const febrabanProject = febrabanRes.project;
 
@@ -160,6 +334,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     description: 'Conteúdos institucionais internos da Lagos',
     isInternal: true,
     clientDriveFolderId: null,
+    driveSubfolderName: 'Institucional Lagos',
   });
   const lagosInternalProject = lagosRes.project;
 
@@ -171,6 +346,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     description: 'Compilação semanal de monitoramento estadual e comunicados',
     isInternal: false,
     clientDriveFolderId: '173gTZtdHHqBOFy3WuCt9utcUpM8xPF3g',
+    driveSubfolderName: 'GOV SERGIPE',
   });
   const sergipeProject = sergipeRes.project;
 
@@ -192,6 +368,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     isInternal: false,
     status: 'SETUP_PENDING',
     clientDriveFolderId: '1GBeQhbulnaOuzpqmYSdYo9rPety-YZzF',
+    driveSubfolderName: 'CNSEG',
     pendingFieldsJson: pendingFieldsList,
   });
   const cnsegProject = cnsegRes.project;
@@ -205,6 +382,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     isInternal: false,
     status: 'SETUP_PENDING',
     clientDriveFolderId: '1MagQMJiY17ZoUZGwAIzqY5uAOrFfw1yO',
+    driveSubfolderName: 'ROADIS',
     pendingFieldsJson: pendingFieldsList,
   });
   const roadisProject = roadisRes.project;
@@ -218,6 +396,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     isInternal: false,
     status: 'SETUP_PENDING',
     clientDriveFolderId: '1W6Bc7EttGUwOB9bb5ZUYTteVeqo_tNR7',
+    driveSubfolderName: 'ÚNICO',
     pendingFieldsJson: pendingFieldsList,
   });
   const unicoProject = unicoRes.project;
@@ -228,17 +407,35 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     await db.insert(projectMemberships).values({ projectId, userId, role });
   };
 
-  await ensureMembership(febrabanProject.id, febrabanAnalista.id, 'ANALISTA');
-  await ensureMembership(febrabanProject.id, febrabanAprovador.id, 'APROVADOR');
-  await ensureMembership(febrabanProject.id, febrabanCliente.id, 'CLIENTE_VIEW');
-  await ensureMembership(febrabanProject.id, gestaoUser.id, 'PROJECT_ADMIN');
-  await ensureMembership(lagosInternalProject.id, lagosInternoAnalista.id, 'ANALISTA');
-  await ensureMembership(sergipeProject.id, sergipeAnalista.id, 'ANALISTA');
-  await ensureMembership(sergipeProject.id, sergipeAprovador.id, 'APROVADOR');
-  await ensureMembership(sergipeProject.id, gestaoUser.id, 'PROJECT_ADMIN');
+  const allProjects = [
+    febrabanProject,
+    lagosInternalProject,
+    sergipeProject,
+    cnsegProject,
+    roadisProject,
+    unicoProject,
+  ];
 
-  const defaultVoice = ELEVENLABS_PTBR_VOICES[0];
-  const sergipeVoice = ELEVENLABS_PTBR_VOICES[2]; // Camila · Nordestina PT-BR
+  // Garante acesso de todos os 13 integrantes oficiais nos 6 contextos
+  for (const { member, record } of officialUsers) {
+    for (const proj of allProjects) {
+      await ensureMembership(proj.id, record.id, member.projectRole);
+    }
+  }
+
+  if (isVitest) {
+    await ensureMembership(febrabanProject.id, febrabanAnalista.id, 'ANALISTA');
+    await ensureMembership(febrabanProject.id, febrabanAprovador.id, 'APROVADOR');
+    await ensureMembership(febrabanProject.id, febrabanCliente.id, 'CLIENTE_VIEW');
+    await ensureMembership(febrabanProject.id, gestaoUser.id, 'PROJECT_ADMIN');
+    await ensureMembership(lagosInternalProject.id, lagosInternoAnalista.id, 'ANALISTA');
+    await ensureMembership(sergipeProject.id, sergipeAnalista.id, 'ANALISTA');
+    await ensureMembership(sergipeProject.id, sergipeAprovador.id, 'APROVADOR');
+    await ensureMembership(sergipeProject.id, gestaoUser.id, 'PROJECT_ADMIN');
+  }
+
+  const defaultVoice = ELEVENLABS_PTBR_VOICES[1]; // Voz Executiva Feminina (PT-BR)
+  const sergipeVoice = ELEVENLABS_PTBR_VOICES[3]; // Voz Regional / Sotaque (PT-BR)
 
   // FEBRABAN config + mapping + sheet connection
   await withProjectContext(db, febrabanProject.id, async (tx) => {
@@ -296,8 +493,8 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
         avatarEnabled: false,
         allowInternalCartoonAvatar: false,
         allowHeygenRealistic: false,
-        editingMode: 'PROMPT_ONLY',
-        ricModePaused: true,
+        editingMode: 'MANUAL_RIC',
+        ricModePaused: false,
         clientDirectLoginEnabled: true,
         incompletePeriodPolicy: 'WARN_AND_CONFIRM',
         updatedBy: adminUser.id,

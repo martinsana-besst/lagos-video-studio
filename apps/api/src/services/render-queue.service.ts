@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import {
   assertDualBranding,
+  clampSpeechRate,
   DEFAULT_LAGOS_BRAND,
   type AspectRatio,
   type AuthUserContext,
@@ -145,31 +146,52 @@ export class RenderQueueService {
       const avatarPlacement = (context.job.avatarPlacement ?? 'INTRO_OUTRO_ONLY') as AvatarPlacement;
       const lightPresenceMode = (context.job.lightPresenceMode ?? 'AUDIO_WAVE') as LightPresenceMode;
       const scenes = context.script.scenesJson;
+      const effectiveScenes = scenes.map((s) => ({ ...s }));
+      const jobSpeechRate = clampSpeechRate(
+        context.job.speechRate ?? context.production.speechRate ?? 1.0,
+      );
       const audioTracks: Array<{
         sceneNumber: number;
         storageKey: string;
         durationSec: number;
+        sceneDurationSec: number;
+        durationInFrames: number;
+        providerName: string;
+        speechRate: number;
         wordTimestamps: Array<{ word: string; startSec: number; endSec: number }>;
       }> = [];
       const sceneAudioBuffers: Array<{
         sceneNumber: number;
         extension: 'mp3' | 'wav';
         buffer: Buffer;
+        targetDurationSec: number;
       }> = [];
 
       let totalAudioChars = 0;
       if (outputFormat !== 'POST' && outputFormat !== 'CAROUSEL') {
-        for (let i = 0; i < scenes.length; i++) {
-          const scene = scenes[i];
+        for (let i = 0; i < effectiveScenes.length; i++) {
+          const scene = effectiveScenes[i];
+          const sceneSpeed = clampSpeechRate(scene.speechRate ?? jobSpeechRate);
           totalAudioChars += scene.narrationText.length;
           const ttsResult = await this.tts.synthesizeScene({
             text: scene.narrationText,
             voiceId: context.job.voiceId,
             durationHintSec: scene.durationSec,
+            speed: sceneSpeed,
             stability: context.config.voiceConfigJson.stability,
             similarityBoost: context.config.voiceConfigJson.similarityBoost,
             glossary: context.config.voiceConfigJson.glossary,
           });
+
+          const audioDurationSec = Number(ttsResult.durationSec.toFixed(2));
+          // Sincronia Audio-Driven exata: duração real da fala ajustada ao ritmo + margem de transição (+0.4s / 12 frames @ 30fps)
+          const computedDurationSec = Math.max(2, Number((audioDurationSec + 0.4).toFixed(2)));
+          const durationInFrames = Math.max(30, Math.round(computedDurationSec * 30));
+          effectiveScenes[i] = {
+            ...scene,
+            durationSec: computedDurationSec,
+            speechRate: sceneSpeed,
+          };
 
           const stored = await this.storage.putObject({
             projectId,
@@ -183,19 +205,24 @@ export class RenderQueueService {
           audioTracks.push({
             sceneNumber: scene.sceneNumber,
             storageKey: stored.key,
-            durationSec: ttsResult.durationSec,
+            durationSec: audioDurationSec,
+            sceneDurationSec: computedDurationSec,
+            durationInFrames,
+            providerName: ttsResult.providerName,
+            speechRate: sceneSpeed,
             wordTimestamps: ttsResult.wordTimestamps,
           });
           sceneAudioBuffers.push({
             sceneNumber: scene.sceneNumber,
             extension: ttsResult.extension,
             buffer: ttsResult.audioBuffer,
+            targetDurationSec: computedDurationSec,
           });
 
-          const pct = 12 + Math.round(((i + 1) / scenes.length) * 20);
+          const pct = 12 + Math.round(((i + 1) / effectiveScenes.length) * 20);
           await this.updateJobProgress(projectId, renderJobId, {
             progress: pct,
-            stageMessage: `Narração gerada (${i + 1}/${scenes.length} cenas)`,
+            stageMessage: `Narração gerada (${i + 1}/${effectiveScenes.length} cenas · ${ttsResult.providerName})`,
           });
         }
       }
@@ -252,9 +279,10 @@ export class RenderQueueService {
         lightPresenceMode,
       };
 
+      const dynamicDurationSum = effectiveScenes.reduce((acc, s) => acc + s.durationSec, 0);
       const targetDims = getAspectDimensions(aspectRatio);
       let storedArtifactKey: string;
-      let finalDurationSec = context.script.totalDurationSec;
+      let finalDurationSec = Math.round(dynamicDurationSum || context.script.totalDurationSec);
       let finalResolution = `${targetDims.width}x${targetDims.height}`;
       let finalFps = 30;
 
@@ -283,7 +311,7 @@ export class RenderQueueService {
             heygenAvatarId: context.job.heygenAvatarId,
             heygenVideoUrl,
             brandKit: context.config.brandKitJson,
-            scenes,
+            scenes: effectiveScenes,
             sceneAudios: audioTracks.map((t) => ({
               sceneNumber: t.sceneNumber,
               wordTimestamps: t.wordTimestamps,
@@ -310,7 +338,7 @@ export class RenderQueueService {
           contentType: 'video/mp4',
         });
         storedArtifactKey = storedVideo.key;
-        finalDurationSec = rendered.durationSec;
+        finalDurationSec = Math.max(1, Math.round(rendered.durationSec));
         finalResolution = rendered.resolution;
         finalFps = rendered.fps;
       } else if (outputFormat === 'POST') {
@@ -480,8 +508,15 @@ export class RenderQueueService {
               ...coBrandingManifest,
               storageKey: storedArtifactKey,
               resolution: finalResolution,
+              syncedSceneTimings: audioTracks.map((t) => ({
+                sceneNumber: t.sceneNumber,
+                audioDurationSec: t.durationSec,
+                sceneDurationSec: t.sceneDurationSec,
+                durationInFrames: t.durationInFrames,
+                providerName: t.providerName,
+              })),
             },
-            durationSec: finalDurationSec,
+            durationSec: Math.max(1, Math.round(finalDurationSec)),
             resolution: finalResolution,
             fps: finalFps,
             dualBrandingApplied: true,
@@ -509,7 +544,7 @@ export class RenderQueueService {
             avatarMode,
             scriptVersionId: context.script.id,
             versionNumber: context.script.versionNumber,
-            durationSec: finalDurationSec,
+            durationSec: Math.max(1, Math.round(finalDurationSec)),
           },
           actor: task.actor,
           actorProjectRole: task.actorRole,

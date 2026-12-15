@@ -1,47 +1,72 @@
 import React from 'react';
-import { interpolate, useCurrentFrame } from 'remotion';
+import { Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
+import { AnimatedCounter } from '../components/AnimatedCounter.js';
+import { LagosRadar } from '../components/LagosRadar.js';
+import { createSceneCueCalculator } from '../components/sceneTiming.js';
 import { getStylePalette } from '../types.js';
 
 interface SceneProps {
   scene: ScriptScene;
   visualStyle: VisualStyle;
   brandKit: BrandKit;
+  sceneDurationInFrames?: number;
 }
 
+/**
+ * Cena 5: Barra Horizontal Única de Distribuição (Neutros em cinza-azulado,
+ * Positivos em ciano #00E5FF, Negativos em magenta #FF1E56) sincronizada com a narração.
+ */
 export const SentimentScene: React.FC<SceneProps> = ({
   scene,
   visualStyle,
   brandKit,
+  sceneDurationInFrames,
 }) => {
   const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
   const palette = getStylePalette(visualStyle, brandKit);
-  const progress = interpolate(frame, [0, 20], [0, 1], { extrapolateRight: 'clamp' });
+  const { cue, stagger } = createSceneCueCalculator(sceneDurationInFrames, fps);
+  const fade = interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' });
+  const barProgress = interpolate(frame, [cue(0.05), cue(0.45)], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+    easing: Easing.out(Easing.cubic),
+  });
 
   const positive = Number(scene.visualData?.positive ?? 24);
   const neutral = Number(scene.visualData?.neutral ?? 64);
   const negative = Number(scene.visualData?.negative ?? 12);
 
+  const items = [
+    { label: 'Neutros', value: neutral, color: '#64748B', desc: 'Cobertura informativa sem polaridade' },
+    { label: 'Positivos', value: positive, color: palette.accent, desc: 'Menções favoráveis e entregas reconhecidas' },
+    { label: 'Negativos', value: negative, color: palette.magenta, desc: 'Alertas e pontos críticos monitorados' },
+  ];
+
   return (
     <div
       style={{
         flex: 1,
-        padding: '150px 96px 140px',
+        padding: '130px 92px 118px',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
         gap: 36,
+        opacity: fade,
+        position: 'relative',
+        zIndex: 5,
       }}
     >
       <div>
         <div
           style={{
-            color: palette.accent,
+            color: palette.magenta,
             fontSize: 20,
-            fontWeight: 700,
-            letterSpacing: '0.14em',
+            fontWeight: 800,
+            letterSpacing: '0.16em',
             textTransform: 'uppercase',
-            marginBottom: 12,
+            marginBottom: 10,
           }}
         >
           DISTRIBUIÇÃO DE SENTIMENTO · INTEGRIDADE 100%
@@ -57,7 +82,7 @@ export const SentimentScene: React.FC<SceneProps> = ({
         >
           {scene.onScreenTitle}
         </h2>
-        <p style={{ color: palette.textMuted, fontSize: 25, marginTop: 12 }}>
+        <p style={{ color: palette.textMuted, fontSize: 24, marginTop: 10 }}>
           {scene.onScreenSubtitle}
         </p>
       </div>
@@ -68,35 +93,36 @@ export const SentimentScene: React.FC<SceneProps> = ({
           borderRadius: 24,
           padding: 44,
           border: `1px solid ${palette.isLight ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.15)'}`,
+          maxWidth: 1520,
         }}
       >
+        {/* Barra horizontal progressiva única */}
         <div
           style={{
             width: '100%',
-            height: 54,
-            borderRadius: 14,
+            height: 76,
+            borderRadius: 16,
             overflow: 'hidden',
             display: 'flex',
-            marginBottom: 38,
+            backgroundColor: palette.isLight ? '#E2E8F0' : 'rgba(255,255,255,0.08)',
+            marginBottom: 40,
           }}
         >
-          <div style={{ width: `${positive * progress}%`, backgroundColor: '#15803D' }} />
-          <div style={{ width: `${neutral * progress}%`, backgroundColor: '#64748B' }} />
-          <div style={{ width: `${negative * progress}%`, backgroundColor: '#B91C1C' }} />
+          <div style={{ width: `${neutral * barProgress}%`, backgroundColor: '#64748B' }} />
+          <div style={{ width: `${positive * barProgress}%`, backgroundColor: palette.accent }} />
+          <div style={{ width: `${negative * barProgress}%`, backgroundColor: palette.magenta }} />
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24 }}>
-          {[
-            { label: 'Positivo', value: positive, color: '#22C55E' },
-            { label: 'Neutro', value: neutral, color: '#94A3B8' },
-            { label: 'Negativo', value: negative, color: '#EF4444' },
-          ].map((item) => (
+        {/* Contadores animados abaixo */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 28 }}>
+          {items.map((item, idx) => (
             <div
               key={item.label}
               style={{
-                padding: 24,
-                borderRadius: 16,
-                backgroundColor: palette.isLight ? '#F1F5F9' : 'rgba(255,255,255,0.06)',
+                padding: '26px 28px',
+                borderRadius: 18,
+                borderTop: `4px solid ${item.color}`,
+                backgroundColor: palette.isLight ? '#F1F5F9' : 'rgba(255,255,255,0.05)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -104,21 +130,43 @@ export const SentimentScene: React.FC<SceneProps> = ({
                   style={{
                     width: 14,
                     height: 14,
-                    borderRadius: '50%',
+                    borderRadius: 3,
                     backgroundColor: item.color,
                     display: 'inline-block',
                   }}
                 />
-                <span style={{ color: palette.textMuted, fontSize: 22, fontWeight: 600 }}>
+                <span style={{ color: palette.textPrimary, fontSize: 23, fontWeight: 700 }}>
                   {item.label}
                 </span>
               </div>
-              <div style={{ color: palette.textPrimary, fontSize: 52, fontWeight: 800, marginTop: 10 }}>
-                {item.value}%
+              <div
+                style={{
+                  color: item.color,
+                  fontSize: 60,
+                  fontWeight: 800,
+                  marginTop: 10,
+                  fontFamily: `${brandKit.headingFont}, Space Grotesk, sans-serif`,
+                }}
+              >
+                <AnimatedCounter valueText={`${item.value}%`} delayFrames={stagger(idx, items.length, 0.14, 0.55)} durationFrames={25} />
+              </div>
+              <div style={{ color: palette.textMuted, fontSize: 17, marginTop: 6 }}>
+                {item.desc}
               </div>
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Radar discreto no canto inferior direito */}
+      <div style={{ position: 'absolute', right: 56, bottom: 92, pointerEvents: 'none' }}>
+        <LagosRadar
+          size={205}
+          opacity={0.5}
+          accentColor={palette.accent}
+          magentaColor={palette.magenta}
+          isLightTheme={palette.isLight}
+        />
       </div>
     </div>
   );

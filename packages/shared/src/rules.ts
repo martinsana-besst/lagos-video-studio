@@ -167,6 +167,8 @@ export function buildStandardExportFilename(params: {
   versionNumber: number;
   periodicity?: Periodicity;
   outputFormat?: OutputFormat;
+  productionTitle?: string;
+  clientName?: string;
 }): string {
   const sanitize = (input: string) =>
     input
@@ -176,14 +178,81 @@ export function buildStandardExportFilename(params: {
       .replace(/^_+|_+$/g, '')
       .toUpperCase();
 
-  const slug = sanitize(params.projectSlug);
+  const clientSegment = sanitize(params.clientName?.trim() || params.projectSlug);
   const periodLabel = PERIODICITY_FILENAME_LABEL[params.periodicity ?? 'MONTHLY'];
   const period = sanitize(params.referencePeriod);
   const ver = String(params.versionNumber).padStart(2, '0');
   const format = params.outputFormat ?? 'VIDEO';
   const ext = FORMAT_EXTENSION_MAP[format];
   const formatSuffix = format === 'VIDEO' ? '' : `_${format}`;
-  return `${slug}_${periodLabel}_${period}${formatSuffix}_v${ver}.${ext}`;
+
+  if (params.productionTitle && params.productionTitle.trim()) {
+    const rawTitle = sanitize(params.productionTitle);
+    const shortTitle = rawTitle
+      .split('_')
+      .filter((w) => w && w !== clientSegment)
+      .slice(0, 4)
+      .join('_')
+      .slice(0, 36);
+    const titlePart = shortTitle ? `_${shortTitle}` : `_${periodLabel}`;
+    return `${clientSegment}_${period}${titlePart}${formatSuffix}_v${ver}.${ext}`;
+  }
+
+  return `${clientSegment}_${periodLabel}_${period}${formatSuffix}_v${ver}.${ext}`;
+}
+
+export const OFFICIAL_DRIVE_ROOT_FOLDER_ID = '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5';
+
+export const OFFICIAL_CLIENT_DRIVE_SUBFOLDERS: Record<string, string> = {
+  febraban: 'FEBRABAN',
+  cnseg: 'CNSEG',
+  'gov-sergipe': 'GOV SERGIPE',
+  roadis: 'ROADIS',
+  unico: 'ÚNICO',
+  'lagos-institucional': 'Institucional Lagos',
+};
+
+export function resolveClientDriveSubfolderName(project: {
+  slug: string;
+  clientName: string;
+  name?: string;
+  isInternal: boolean;
+  driveSubfolderName?: string | null;
+}): string {
+  if (project.driveSubfolderName && project.driveSubfolderName.trim()) {
+    return project.driveSubfolderName.trim();
+  }
+
+  const slugLower = project.slug.trim().toLowerCase();
+  const clientLower = project.clientName.trim().toLowerCase();
+
+  if (project.isInternal || slugLower.includes('lagos')) return 'Institucional Lagos';
+  if (slugLower.includes('febraban') || clientLower.includes('febraban')) return 'FEBRABAN';
+  if (slugLower.includes('cnseg') || clientLower.includes('cnseg')) return 'CNSEG';
+  if (slugLower.includes('sergipe') || clientLower.includes('sergipe')) return 'GOV SERGIPE';
+  if (slugLower.includes('roadis') || clientLower.includes('roadis')) return 'ROADIS';
+  if (slugLower.includes('unico') || slugLower.includes('único') || clientLower.includes('único')) {
+    return 'ÚNICO';
+  }
+  const clean = (project.clientName || project.name || '').trim();
+  return clean || project.slug.trim();
+}
+
+export function assertExportSubfolderAllowedForAvatar(params: {
+  isInternalProject: boolean;
+  avatarMode: AvatarMode;
+  targetSubfolderName: string;
+}): void {
+  if (params.avatarMode !== 'CARTOON_ANIME') return;
+
+  const normalizedSub = params.targetSubfolderName.trim().toLowerCase();
+  if (!params.isInternalProject || normalizedSub !== 'institucional lagos') {
+    throw new DomainRuleError(
+      'INTERNAL_AVATAR_FORBIDDEN_FOR_CLIENT',
+      'Bloqueio de segurança: vídeos com Avatar Ilustrado / Cartoon são de uso interno e só podem ser enviados para a subpasta "Institucional Lagos", nunca para pastas de clientes externos.',
+      403,
+    );
+  }
 }
 
 export function extractGoogleSpreadsheetId(urlOrId: string): string | null {

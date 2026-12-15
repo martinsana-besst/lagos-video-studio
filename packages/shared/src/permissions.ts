@@ -77,3 +77,11 @@ export function canExportProduction(
     projectRole === 'APROVADOR'
   );
 }
+
+export function canDeleteProduction(
+  user: AuthUserContext,
+  projectRole: ProjectRole | null,
+): boolean {
+  if (isGlobalAdmin(user) || user.globalRole === 'GESTAO_PROJETOS') return true;
+  return projectRole === 'PROJECT_ADMIN' || projectRole === 'ANALISTA';
+}

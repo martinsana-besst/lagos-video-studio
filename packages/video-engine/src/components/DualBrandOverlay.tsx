@@ -131,24 +131,24 @@ export const DualBrandOverlay: React.FC<DualBrandOverlayProps> = ({
         </div>
       </div>
 
-      {/* Bottom Mandatory Co-Brand Footer */}
+      {/* Rodapé fixo de rastreabilidade + Co-branding obrigatório (RF-A05 / RF-P08) */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          borderTop: `1px solid ${palette.isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.16)'}`,
-          paddingTop: 18,
-          fontSize: 17,
+          borderTop: `1px solid ${palette.isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.14)'}`,
+          paddingTop: 16,
+          fontSize: 16,
           color: palette.textMuted,
         }}
       >
         <div>
-          <strong style={{ color: palette.textPrimary }}>Fonte:</strong> {sourceCitation}
+          <strong style={{ color: palette.textPrimary }}>Fonte:</strong> {sourceCitation} - Lagos Data Intelligence
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <span>{brandKit.footerText}</span>
-          <span style={{ opacity: 0.5 }}>|</span>
+          <span style={{ opacity: 0.45 }}>|</span>
           <span style={{ color: palette.accent, fontWeight: 700 }}>
             {DEFAULT_LAGOS_BRAND.brandName} × {clientBadgeText}
           </span>

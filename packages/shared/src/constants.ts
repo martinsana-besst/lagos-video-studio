@@ -153,45 +153,64 @@ export const SCENE_TYPES = [
   'TRENDS_COMPARISON',
   'RADAR_METRICS',
   'RANKING_CLOSING',
+  'TEMPORAL_BARS',
+  'WEEKLY_DAILY_CARDS',
+  'RISKS_OPPORTUNITIES',
+  'NARRATIVE_RADAR',
 ] as const;
 export type SceneType = (typeof SCENE_TYPES)[number];
 
 export interface VoiceOption {
   voiceId: string;
   label: string;
+  labelEn: string;
   accent: string;
   gender: 'F' | 'M';
   tone: string;
+  toneEn: string;
+  neuralVoiceName: string;
 }
 
 export const ELEVENLABS_PTBR_VOICES: VoiceOption[] = [
   {
-    voiceId: 'EXAVITQu4vr4xnSDxMaL',
-    label: 'Mariana · Executiva PT-BR',
-    accent: 'Sudeste (Neutro)',
-    gender: 'F',
-    tone: 'Executiva / Jornalística',
-  },
-  {
     voiceId: 'onwK4e9ZLuTAKqWW03F9',
-    label: 'Carlos · Institucional PT-BR',
+    label: 'Voz Executiva Masculina (PT-BR)',
+    labelEn: 'Executive Male Voice (PT-BR)',
     accent: 'Sudeste (Neutro)',
     gender: 'M',
-    tone: 'Institucional / Analítica',
+    tone: 'Jornalístico / Institucional',
+    toneEn: 'Journalistic / Institutional',
+    neuralVoiceName: 'pt-BR-AntonioNeural',
   },
   {
-    voiceId: 'XB0fDUnXU5powFXDhCwa',
-    label: 'Camila · Nordestina PT-BR',
-    accent: 'Nordestino',
+    voiceId: 'EXAVITQu4vr4xnSDxMaL',
+    label: 'Voz Executiva Feminina (PT-BR)',
+    labelEn: 'Executive Female Voice (PT-BR)',
+    accent: 'Sudeste (Neutro)',
     gender: 'F',
-    tone: 'Acolhedora / Informativa',
+    tone: 'Claro / Corporativo',
+    toneEn: 'Clear / Corporate',
+    neuralVoiceName: 'pt-BR-FranciscaNeural',
   },
   {
     voiceId: 'TX3LPaxmHKxFdv7VOQHJ',
-    label: 'Rafael · Carioca PT-BR',
-    accent: 'Carioca',
+    label: 'Voz Dinâmica / Jovem (PT-BR)',
+    labelEn: 'Dynamic / Young Voice (PT-BR)',
+    accent: 'Dinâmico',
     gender: 'M',
-    tone: 'Dinâmica / Editorial',
+    tone: 'Conteúdos internos e redes sociais',
+    toneEn: 'Internal content & social media',
+    neuralVoiceName: 'pt-BR-FabioNeural',
+  },
+  {
+    voiceId: 'XB0fDUnXU5powFXDhCwa',
+    label: 'Voz Regional / Sotaque (PT-BR)',
+    labelEn: 'Regional / Accented Voice (PT-BR)',
+    accent: 'Regional / Nordeste',
+    gender: 'F',
+    tone: 'Regional configurável (ex.: Sergipe)',
+    toneEn: 'Configurable regional tone',
+    neuralVoiceName: 'pt-BR-BrendaNeural',
   },
 ];
 
@@ -243,4 +262,38 @@ export function applyPtBrPronunciation(text: string, customGlossary?: string[]):
   }
 
   return out;
+}
+
+export const SPEECH_RATE_MIN = 0.75;
+export const SPEECH_RATE_MAX = 1.5;
+export const SPEECH_RATE_STEP = 0.05;
+export const DEFAULT_SPEECH_RATE = 1.0;
+
+export const SPEECH_RATE_PRESETS = [
+  { value: 0.75, label: '0.75x', hintPt: 'Mais pausado', hintEn: 'Slower pace' },
+  { value: 0.9, label: '0.9x', hintPt: 'Calmo', hintEn: 'Calm' },
+  { value: 1.0, label: '1.0x', hintPt: 'Normal', hintEn: 'Normal' },
+  { value: 1.1, label: '1.1x', hintPt: 'Fluido', hintEn: 'Fluid' },
+  { value: 1.25, label: '1.25x', hintPt: 'Dinâmico', hintEn: 'Dynamic' },
+  { value: 1.5, label: '1.5x', hintPt: 'Rápido', hintEn: 'Fast' },
+] as const;
+
+export function clampSpeechRate(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_SPEECH_RATE;
+  }
+  const clamped = Math.min(SPEECH_RATE_MAX, Math.max(SPEECH_RATE_MIN, value));
+  return Number(clamped.toFixed(2));
+}
+
+export function computeEffectiveSceneDurationSec(
+  baseDurationSec: number,
+  globalRate: number,
+  sceneRate?: number | null,
+): number {
+  const effectiveRate = clampSpeechRate(
+    sceneRate !== null && sceneRate !== undefined ? sceneRate : globalRate,
+  );
+  const safeBase = Math.max(1.5, Number.isFinite(baseDurationSec) ? baseDurationSec : 5);
+  return Number(Math.max(1.5, safeBase / effectiveRate).toFixed(1));
 }

@@ -3,11 +3,14 @@
 import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, Trash2 } from 'lucide-react';
 import type { AvatarMode, BrandKit, OutputFormat, Periodicity, ScriptScene, VisualStyle } from '@lagos/shared';
 import { apiFetch, ApiError } from '@/lib/api';
+import { formatPeriodicity, formatRole, formatStatus } from '@/lib/i18n';
 import { CostDashboardCard } from '@/components/CostDashboardCard';
+import { DeleteProductionModal } from '@/components/DeleteProductionModal';
 import { HistoryTimeline, type HistoryEntry } from '@/components/HistoryTimeline';
+import { useLanguage } from '@/components/LanguageProvider';
 import { Step1DataUpload } from '@/components/Step1DataUpload';
 import { Step2PromptScript } from '@/components/Step2PromptScript';
 import { Step3VoiceRender } from '@/components/Step3VoiceRender';
@@ -25,6 +28,7 @@ interface ProductionDetailPayload {
     referencePeriod: string;
     selectedStyle: VisualStyle;
     selectedVoiceId: string;
+    speechRate?: number;
     avatarMode?: AvatarMode;
     status: string;
     currentScriptVersionId: string | null;
@@ -40,8 +44,6 @@ interface ProductionDetailPayload {
     allowInternalCartoonAvatar?: boolean;
     allowHeygenRealistic?: boolean;
     heygenAvatarId?: string | null;
-    editingMode?: 'PROMPT_ONLY' | 'MANUAL_RIC';
-    ricModePaused?: boolean;
     voiceConfigJson: {
       voiceId: string;
       autoDucking: boolean;
@@ -153,6 +155,7 @@ interface ProductionDetailPayload {
     voiceId: string;
     visualStyle: string;
     outputFormat?: string;
+    speechRate?: number;
     avatarMode?: string;
     autoDucking: boolean;
     status: string;
@@ -160,6 +163,13 @@ interface ProductionDetailPayload {
     stageMessage: string;
     resolution: string;
     durationSec: number | null;
+    audioTracksJson?: Array<{
+      sceneNumber: number;
+      durationSec: number;
+      sceneDurationSec?: number;
+      durationInFrames?: number;
+      providerName?: string;
+    }>;
     errorMessage: string | null;
     createdAt: string;
   }>;
@@ -175,6 +185,7 @@ interface ProductionDetailPayload {
     id: string;
     exportedFilename: string;
     outputFormat?: string;
+    speechRate?: number;
     avatarMode?: string;
     driveFolderId: string;
     driveWebViewLink: string;
@@ -193,17 +204,21 @@ export default function ProductionWorkspacePage({
 }) {
   const { projectId, productionId } = use(params);
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [project, setProject] = useState<{
+    slug?: string;
     name: string;
     clientName: string;
     isInternal: boolean;
     clientDriveFolderId?: string | null;
+    driveSubfolderName?: string | null;
   } | null>(null);
   const [role, setRole] = useState<string>('');
   const [driveFolderId, setDriveFolderId] = useState('');
   const [detail, setDetail] = useState<ProductionDetailPayload | null>(null);
   const [activeStep, setActiveStep] = useState<StepKey>(1);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -212,15 +227,15 @@ export default function ProductionWorkspacePage({
         apiFetch<{ user: CurrentUser }>('/api/auth/me'),
         apiFetch<{
           project: {
+            slug?: string;
             name: string;
             clientName: string;
             isInternal: boolean;
             clientDriveFolderId?: string | null;
+            driveSubfolderName?: string | null;
           };
           role: string;
-        }>(
-          `/api/projects/${projectId}`,
-        ),
+        }>(`/api/projects/${projectId}`),
         apiFetch<{ settings: { driveExportFolderId: string } }>('/api/system/settings'),
         apiFetch<ProductionDetailPayload>(
           `/api/projects/${projectId}/productions/${productionId}`,
@@ -247,13 +262,19 @@ export default function ProductionWorkspacePage({
   const isGlobalAdmin = user?.globalRole === 'ADMIN_LAGOS';
   const canEdit = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'ANALISTA';
   const canApprove = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'APROVADOR';
-  const canExport = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'ANALISTA' || role === 'APROVADOR';
+  const canExport =
+    isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'ANALISTA' || role === 'APROVADOR';
+  const canDelete =
+    isGlobalAdmin ||
+    user?.globalRole === 'GESTAO_PROJETOS' ||
+    role === 'PROJECT_ADMIN' ||
+    role === 'ANALISTA';
 
   const steps: Array<{ num: StepKey; label: string }> = [
-    { num: 1, label: 'Dados e Validação' },
-    { num: 2, label: 'Roteiros (Prompt)' },
-    { num: 3, label: 'Voz e Renderização' },
-    { num: 4, label: 'Aprovação e Exportação' },
+    { num: 1, label: t.step1Label },
+    { num: 2, label: t.step2Label },
+    { num: 3, label: t.step3Label },
+    { num: 4, label: t.step4Label },
   ];
 
   const activeScript = detail?.scripts[0] ?? null;
@@ -268,36 +289,47 @@ export default function ProductionWorkspacePage({
     ) ?? null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-lagos-surface">
-      <TopNavbar user={user} projectRoleLabel={role} />
+    <div className="min-h-screen flex flex-col bg-lagos-surface dark:bg-[#090D16]">
+      <TopNavbar user={user} projectRoleLabel={role ? formatRole(role, lang) : undefined} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-7 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <Link
               href={`/projetos/${projectId}`}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-lagos-navy"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-[#94A3B8] hover:text-lagos-navy"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> {project?.name || 'Projeto'}
+              <ArrowLeft className="w-3.5 h-3.5" /> {project?.name || t.navClients}
             </Link>
-            <h1 className="font-display text-2xl font-bold text-lagos-navy">
-              {detail?.production.title || 'Carregando produção...'}
+            <h1 className="font-display text-2xl font-bold text-lagos-navy dark:text-lagos-cyan">
+              {detail?.production.title || (lang === 'en' ? 'Loading production...' : 'Carregando produção...')}
             </h1>
           </div>
 
           {detail && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700">
-                {project?.name} · {detail.production.periodicity} · {detail.production.referencePeriod}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#2D3748] text-slate-700 dark:text-[#F8FAFC]">
+                {project?.name} · {formatPeriodicity(detail.production.periodicity, lang)} ·{' '}
+                {detail.production.referencePeriod}
               </span>
               <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-lagos-navy text-white">
-                {detail.production.status}
+                {formatStatus(detail.production.status, lang)}
               </span>
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> {t.deleteVideo}
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm grid grid-cols-2 md:grid-cols-4 gap-2">
+        {/* 4 Passos Visuais Claros */}
+        <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-3 shadow-sm grid grid-cols-2 md:grid-cols-4 gap-2">
           {steps.map((s) => {
             const isCurrent = activeStep === s.num;
             const isPast = activeStep > s.num;
@@ -310,8 +342,8 @@ export default function ProductionWorkspacePage({
                   isCurrent
                     ? 'bg-lagos-navy text-white'
                     : isPast
-                      ? 'bg-indigo-50 text-lagos-navy'
-                      : 'text-slate-600 hover:bg-slate-50'
+                      ? 'bg-indigo-50 dark:bg-[#1E293B] text-lagos-navy dark:text-lagos-cyan'
+                      : 'text-slate-600 dark:text-[#94A3B8] hover:bg-slate-50 dark:hover:bg-[#1E293B]'
                 }`}
               >
                 <span
@@ -320,7 +352,7 @@ export default function ProductionWorkspacePage({
                       ? 'bg-lagos-cyan text-lagos-navy'
                       : isPast
                         ? 'bg-lagos-navy text-white'
-                        : 'bg-slate-200 text-slate-700'
+                        : 'bg-slate-200 dark:bg-[#2D3748] text-slate-700 dark:text-[#F8FAFC]'
                   }`}
                 >
                   {isPast ? <Check className="w-3.5 h-3.5" /> : s.num}
@@ -332,7 +364,7 @@ export default function ProductionWorkspacePage({
         </div>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">
+          <div className="bg-red-50 dark:bg-rose-950/50 border border-red-200 dark:border-rose-800 text-red-800 dark:text-rose-200 px-4 py-3 rounded-xl text-sm">
             {error}
           </div>
         )}
@@ -359,73 +391,129 @@ export default function ProductionWorkspacePage({
             )}
 
             {activeStep === 2 && (
-              <Step2PromptScript
-                projectId={projectId}
-                productionId={productionId}
-                projectName={project?.name || 'FEBRABAN'}
-                clientName={project?.clientName || 'FEBRABAN'}
-                productionTitle={detail.production.title}
-                referencePeriod={detail.production.referencePeriod}
-                periodicity={detail.production.periodicity}
-                visualStyle={detail.production.selectedStyle}
-                avatarMode={detail.production.avatarMode ?? 'NONE'}
-                heygenAvatarId={detail.config.heygenAvatarId ?? null}
-                editingMode={detail.config.editingMode ?? 'PROMPT_ONLY'}
-                ricModePaused={detail.config.ricModePaused ?? true}
-                brandKit={detail.config.brandKitJson}
-                scripts={detail.scripts}
-                canEdit={canEdit}
-                canApprove={canApprove}
-                onRefresh={refresh}
-                onGoToVoice={() => setActiveStep(3)}
-              />
+              <div className="space-y-6">
+                <Step2PromptScript
+                  projectId={projectId}
+                  productionId={productionId}
+                  projectName={project?.name || 'FEBRABAN'}
+                  clientName={project?.clientName || 'FEBRABAN'}
+                  productionTitle={detail.production.title}
+                  referencePeriod={detail.production.referencePeriod}
+                  periodicity={detail.production.periodicity}
+                  visualStyle={detail.production.selectedStyle}
+                  defaultVoiceId={
+                    detail.production.selectedVoiceId || detail.config.voiceConfigJson.voiceId
+                  }
+                  initialSpeechRate={detail.production.speechRate ?? 1.0}
+                  avatarMode={detail.production.avatarMode ?? 'NONE'}
+                  heygenAvatarId={detail.config.heygenAvatarId ?? null}
+                  brandKit={detail.config.brandKitJson}
+                  scripts={detail.scripts}
+                  canEdit={canEdit}
+                  canApprove={canApprove}
+                  onRefresh={refresh}
+                />
+
+                <Step3VoiceRender
+                  projectId={projectId}
+                  productionId={productionId}
+                  clientName={project?.clientName || 'FEBRABAN'}
+                  defaultVoiceId={
+                    detail.production.selectedVoiceId || detail.config.voiceConfigJson.voiceId
+                  }
+                  speechRate={detail.production.speechRate ?? 1.0}
+                  defaultStyle={detail.production.selectedStyle || detail.config.defaultStyle}
+                  allowedStyles={detail.config.allowedStyles}
+                  defaultFormat={
+                    detail.production.outputFormat || detail.config.defaultFormat || 'VIDEO'
+                  }
+                  allowedFormats={detail.config.allowedFormats || ['VIDEO']}
+                  isInternalProject={Boolean(project?.isInternal)}
+                  avatarEnabled={Boolean(detail.config.avatarEnabled)}
+                  allowInternalCartoonAvatar={Boolean(detail.config.allowInternalCartoonAvatar)}
+                  allowHeygenRealistic={Boolean(detail.config.allowHeygenRealistic)}
+                  defaultHeygenAvatarId={detail.config.heygenAvatarId ?? null}
+                  autoDuckingDefault={detail.config.voiceConfigJson.autoDucking}
+                  isScriptApproved={activeScript?.approvalStatus === 'APPROVED'}
+                  canEdit={canEdit}
+                  renderJobs={detail.renderJobs}
+                  onRefresh={refresh}
+                  onGoToApproval={() => setActiveStep(3)}
+                />
+              </div>
             )}
 
             {activeStep === 3 && (
-              <Step3VoiceRender
-                projectId={projectId}
-                productionId={productionId}
-                clientName={project?.clientName || 'FEBRABAN'}
-                defaultVoiceId={detail.production.selectedVoiceId || detail.config.voiceConfigJson.voiceId}
-                defaultStyle={detail.production.selectedStyle || detail.config.defaultStyle}
-                allowedStyles={detail.config.allowedStyles}
-                defaultFormat={detail.production.outputFormat || detail.config.defaultFormat || 'VIDEO'}
-                allowedFormats={detail.config.allowedFormats || ['VIDEO']}
-                isInternalProject={Boolean(project?.isInternal)}
-                avatarEnabled={Boolean(detail.config.avatarEnabled)}
-                allowInternalCartoonAvatar={Boolean(detail.config.allowInternalCartoonAvatar)}
-                allowHeygenRealistic={Boolean(detail.config.allowHeygenRealistic)}
-                defaultHeygenAvatarId={detail.config.heygenAvatarId ?? null}
-                autoDuckingDefault={detail.config.voiceConfigJson.autoDucking}
-                isScriptApproved={activeScript?.approvalStatus === 'APPROVED'}
-                canEdit={canEdit}
-                renderJobs={detail.renderJobs}
-                onRefresh={refresh}
-                onGoToApproval={() => setActiveStep(4)}
-              />
-            )}
-
-            {activeStep === 4 && (
               <Step4ApproveExport
+                mode="preview_approval"
                 projectId={projectId}
                 productionId={productionId}
+                productionTitle={detail.production.title}
+                projectSlug={project?.slug}
+                clientName={project?.clientName}
+                driveSubfolderName={project?.driveSubfolderName ?? null}
                 productionStatus={detail.production.status}
                 currentScriptVersionId={detail.production.currentScriptVersionId}
                 clientDriveFolderId={project?.clientDriveFolderId ?? null}
                 isInternalProject={Boolean(project?.isInternal)}
                 activeRenderJob={activeRenderJob}
+                scenes={activeScript?.scenesJson ?? []}
+                audioTracks={activeRenderJob?.audioTracksJson ?? []}
+                renderedSpeechRate={activeRenderJob?.speechRate ?? detail.production.speechRate ?? 1.0}
                 finalApproval={finalApproval}
                 exportsList={detail.exports}
                 driveFolderId={driveFolderId}
                 canApproveFinal={canApprove}
                 canExport={canExport}
+                canDelete={canDelete}
                 onRefresh={refresh}
+                onDeleted={() => router.push(`/projetos/${projectId}`)}
+                onBackToScript={() => setActiveStep(2)}
+                onGoToExport={() => setActiveStep(4)}
+              />
+            )}
+
+            {activeStep === 4 && (
+              <Step4ApproveExport
+                mode="export"
+                projectId={projectId}
+                productionId={productionId}
+                productionTitle={detail.production.title}
+                projectSlug={project?.slug}
+                clientName={project?.clientName}
+                driveSubfolderName={project?.driveSubfolderName ?? null}
+                productionStatus={detail.production.status}
+                currentScriptVersionId={detail.production.currentScriptVersionId}
+                clientDriveFolderId={project?.clientDriveFolderId ?? null}
+                isInternalProject={Boolean(project?.isInternal)}
+                activeRenderJob={activeRenderJob}
+                scenes={activeScript?.scenesJson ?? []}
+                audioTracks={activeRenderJob?.audioTracksJson ?? []}
+                renderedSpeechRate={activeRenderJob?.speechRate ?? detail.production.speechRate ?? 1.0}
+                finalApproval={finalApproval}
+                exportsList={detail.exports}
+                driveFolderId={driveFolderId}
+                canApproveFinal={canApprove}
+                canExport={canExport}
+                canDelete={canDelete}
+                onRefresh={refresh}
+                onDeleted={() => router.push(`/projetos/${projectId}`)}
+                onBackToScript={() => setActiveStep(2)}
               />
             )}
 
             <CostDashboardCard projectId={projectId} productionId={productionId} />
 
             <HistoryTimeline entries={detail.history} />
+
+            <DeleteProductionModal
+              open={deleteModalOpen}
+              projectId={projectId}
+              productionId={productionId}
+              productionTitle={detail.production.title}
+              onClose={() => setDeleteModalOpen(false)}
+              onDeleted={() => router.push(`/projetos/${projectId}`)}
+            />
           </div>
         )}
       </main>

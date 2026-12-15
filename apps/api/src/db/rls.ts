@@ -61,12 +61,16 @@ CREATE TABLE IF NOT EXISTS projects (
   is_internal BOOLEAN NOT NULL DEFAULT FALSE,
   status TEXT NOT NULL DEFAULT 'ACTIVE',
   client_drive_folder_id TEXT,
+  drive_subfolder_name TEXT,
+  resolved_drive_subfolder_id TEXT,
   pending_fields_json JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_drive_folder_id TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS drive_subfolder_name TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS resolved_drive_subfolder_id TEXT;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS pending_fields_json JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS project_memberships (
@@ -128,6 +132,7 @@ CREATE TABLE IF NOT EXISTS productions (
   period_end TEXT,
   selected_style TEXT NOT NULL DEFAULT 'INSTITUCIONAL',
   selected_voice_id TEXT NOT NULL,
+  speech_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0,
   avatar_mode TEXT NOT NULL DEFAULT 'NONE',
   status TEXT NOT NULL DEFAULT 'DRAFT_UPLOAD',
   completeness_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
@@ -154,6 +159,7 @@ ALTER TABLE productions ADD COLUMN IF NOT EXISTS series_group_id UUID;
 ALTER TABLE productions ADD COLUMN IF NOT EXISTS series_slot INTEGER;
 ALTER TABLE productions ADD COLUMN IF NOT EXISTS series_section_key TEXT;
 ALTER TABLE productions ADD COLUMN IF NOT EXISTS parent_base_production_id UUID;
+ALTER TABLE productions ADD COLUMN IF NOT EXISTS speech_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0;
 
 CREATE TABLE IF NOT EXISTS source_documents (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -303,6 +309,7 @@ CREATE TABLE IF NOT EXISTS render_jobs (
   aspect_ratio TEXT NOT NULL DEFAULT '16:9',
   render_version TEXT NOT NULL DEFAULT 'VERSION_A_PPT_VOICE',
   auto_ducking BOOLEAN NOT NULL DEFAULT TRUE,
+  speech_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0,
   avatar_mode TEXT NOT NULL DEFAULT 'NONE',
   avatar_placement TEXT NOT NULL DEFAULT 'INTRO_OUTRO_ONLY',
   light_presence_mode TEXT NOT NULL DEFAULT 'AUDIO_WAVE',
@@ -332,6 +339,7 @@ ALTER TABLE render_jobs ADD COLUMN IF NOT EXISTS avatar_placement TEXT NOT NULL 
 ALTER TABLE render_jobs ADD COLUMN IF NOT EXISTS light_presence_mode TEXT NOT NULL DEFAULT 'AUDIO_WAVE';
 ALTER TABLE render_jobs ADD COLUMN IF NOT EXISTS heygen_avatar_id TEXT;
 ALTER TABLE render_jobs ADD COLUMN IF NOT EXISTS output_artifact_manifest_json JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE render_jobs ADD COLUMN IF NOT EXISTS speech_rate DOUBLE PRECISION NOT NULL DEFAULT 1.0;
 
 CREATE TABLE IF NOT EXISTS approvals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

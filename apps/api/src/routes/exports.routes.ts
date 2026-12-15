@@ -6,11 +6,14 @@ import {
   assertClientFolderDeliveryAllowed,
   assertDualBranding,
   assertExportAllowed,
+  assertExportSubfolderAllowedForAvatar,
   buildStandardExportFilename,
   canApproveFinalVideo,
   canExportProduction,
   DeliverToClientSchema,
   DomainRuleError,
+  OFFICIAL_DRIVE_ROOT_FOLDER_ID,
+  resolveClientDriveSubfolderName,
   type AvatarMode,
   type OutputFormat,
   type Periodicity,
@@ -23,6 +26,7 @@ import {
   exportRecords,
   productions,
   projectConfigs,
+  projects,
   renderJobs,
   scriptVersions,
   systemSettings,
@@ -232,6 +236,14 @@ export function registerExportRoutes(
         return reply.status(404).send({ code: 'PRODUCTION_NOT_FOUND', message: 'Produção não encontrada.' });
       }
 
+      const subfolderName = resolveClientDriveSubfolderName({
+        slug: project.slug,
+        clientName: project.clientName,
+        name: project.name,
+        isInternal: project.isInternal,
+        driveSubfolderName: project.driveSubfolderName,
+      });
+
       try {
         assertDualBranding(snapshot.cfg.brandKitJson);
         assertAvatarAllowedForProject({
@@ -240,6 +252,11 @@ export function registerExportRoutes(
           avatarEnabled: snapshot.cfg.avatarEnabled,
           allowInternalCartoonAvatar: snapshot.cfg.allowInternalCartoonAvatar,
           allowHeygenRealistic: snapshot.cfg.allowHeygenRealistic,
+        });
+        assertExportSubfolderAllowedForAvatar({
+          isInternalProject: project.isInternal,
+          avatarMode: snapshot.production.avatarMode as AvatarMode,
+          targetSubfolderName: subfolderName,
         });
         assertExportAllowed({
           productionStatus: snapshot.production.status as ProductionStatus,
@@ -278,7 +295,9 @@ export function registerExportRoutes(
 
       const exportedFilename = buildStandardExportFilename({
         projectSlug: project.slug,
+        clientName: project.clientName,
         referencePeriod: snapshot.production.referencePeriod,
+        productionTitle: snapshot.production.title,
         versionNumber,
         periodicity: snapshot.production.periodicity as Periodicity,
         outputFormat,
@@ -293,8 +312,43 @@ export function registerExportRoutes(
               ? 'audio/wav'
               : 'video/mp4';
 
+      // Garante a subpasta do cliente dentro da pasta raiz oficial (GOOGLE_DRIVE_ROOT_FOLDER_ID)
+      const rootFolderId =
+        settings?.driveExportFolderId ||
+        process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID ||
+        OFFICIAL_DRIVE_ROOT_FOLDER_ID;
+      const clientSubfolder = await deps.drive.ensureClientSubfolder({
+        rootFolderId,
+        subfolderName,
+        cachedSubfolderId: project.resolvedDriveSubfolderId,
+      });
+
+      const projectPatch: {
+        driveSubfolderName?: string;
+        resolvedDriveSubfolderId?: string;
+        clientDriveFolderId?: string;
+      } = {};
+      if (project.driveSubfolderName !== clientSubfolder.folderName) {
+        projectPatch.driveSubfolderName = clientSubfolder.folderName;
+      }
+      if (project.resolvedDriveSubfolderId !== clientSubfolder.folderId) {
+        projectPatch.resolvedDriveSubfolderId = clientSubfolder.folderId;
+      }
+      if (
+        !project.isInternal &&
+        (!project.clientDriveFolderId || project.clientDriveFolderId === rootFolderId)
+      ) {
+        projectPatch.clientDriveFolderId = clientSubfolder.folderId;
+      }
+      if (Object.keys(projectPatch).length > 0) {
+        await db
+          .update(projects)
+          .set({ ...projectPatch, updatedAt: new Date() })
+          .where(eq(projects.id, project.id));
+      }
+
       const driveResult = await deps.drive.uploadExportedVideo({
-        folderId: settings.driveExportFolderId,
+        folderId: clientSubfolder.folderId,
         filename: exportedFilename,
         mp4Buffer,
         mimeType,
@@ -305,6 +359,8 @@ export function registerExportRoutes(
           productionId,
           renderJobId: activeRenderJob.id,
           finalApprovalId: finalApproval.id,
+          rootFolderId,
+          subfolderName: clientSubfolder.folderName,
           outputFormat,
           avatarMode,
           coBrandingEnforced: true,
@@ -339,11 +395,13 @@ export function registerExportRoutes(
           projectId: project.id,
           productionId,
           actionType: 'VIDEO_EXPORTED_TO_DRIVE',
-          summary: `Exportação (${outputFormat}) concluída para a pasta única do Drive: ${exportedFilename}`,
+          summary: `Exportação (${outputFormat}) enviada para subpasta "${clientSubfolder.folderName}" no Drive: ${exportedFilename}`,
           details: {
             exportRecordId: record.id,
             outputFormat,
             avatarMode,
+            rootFolderId,
+            subfolderName: clientSubfolder.folderName,
             driveFolderId: driveResult.driveFolderId,
             driveFileId: driveResult.driveFileId,
             providerMode: driveResult.providerMode,
@@ -355,7 +413,16 @@ export function registerExportRoutes(
         return record;
       });
 
-      return reply.status(201).send({ exportRecord });
+      return reply.status(201).send({
+        exportRecord,
+        driveRouting: {
+          rootFolderId,
+          subfolderName: clientSubfolder.folderName,
+          subfolderId: clientSubfolder.folderId,
+          subfolderWebViewLink: clientSubfolder.webViewLink,
+          createdSubfolder: Boolean(clientSubfolder.created),
+        },
+      });
     },
   );
 

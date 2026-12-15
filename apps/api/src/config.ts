@@ -89,7 +89,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     heygenApiKey: process.env.HEYGEN_API_KEY || '',
     googleServiceAccountJson: process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '',
     defaultDriveExportFolderId:
-      process.env.DEFAULT_DRIVE_EXPORT_FOLDER_ID || '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe',
+      process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID ||
+      process.env.DEFAULT_DRIVE_EXPORT_FOLDER_ID ||
+      '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5',
     chromeExecutablePath: defaultChrome,
     ...overrides,
   };

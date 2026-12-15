@@ -3,10 +3,13 @@
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CalendarClock, Layers, Plus, Settings } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Layers, Plus, Settings, Trash2 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
 import { CostDashboardCard } from '@/components/CostDashboardCard';
+import { DeleteProductionModal } from '@/components/DeleteProductionModal';
 import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+import { useLanguage } from '@/components/LanguageProvider';
+import { formatOutputFormat, formatPeriodicity, formatStatus } from '@/lib/i18n';
 
 const PERIODICITY_LABELS: Record<string, string> = {
   MONTHLY: 'Mensal',
@@ -23,6 +26,7 @@ export default function ProjectDetailPage({
 }) {
   const { projectId } = use(params);
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [project, setProject] = useState<{
     name: string;
@@ -90,6 +94,7 @@ export default function ProjectDetailPage({
   const [batchName, setBatchName] = useState('');
   const [batchFormats, setBatchFormats] = useState<string[]>(['VIDEO', 'CAROUSEL']);
   const [schedForm, setSchedForm] = useState({ name: '', periodicity: 'WEEKLY', outputFormat: 'VIDEO', cronExpression: '0 8 * * 1' });
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -249,6 +254,7 @@ export default function ProjectDetailPage({
   }
 
   const canEdit = role === 'PROJECT_ADMIN' || role === 'ANALISTA' || user?.globalRole === 'ADMIN_LAGOS';
+  const canDelete = canEdit || user?.globalRole === 'GESTAO_PROJETOS';
   const enabledPeriodicities = config?.enabledPeriodicities ?? ['MONTHLY'];
   const allowedFormats = config?.allowedFormats ?? ['VIDEO'];
 
@@ -306,41 +312,41 @@ export default function ProjectDetailPage({
             className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
           >
             <div className="md:col-span-3">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Periodicidade (RF-R07)
+              <label className="block text-xs font-semibold text-slate-600 dark:text-[#94A3B8] mb-1">
+                {lang === 'en' ? 'Periodicity' : 'Periodicidade'}
               </label>
               <select
                 value={periodicity}
                 onChange={(e) => setPeriodicity(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                className="w-full rounded-xl border border-slate-200 dark:border-[#2D3748] px-3 py-2 text-sm bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
               >
                 {enabledPeriodicities.map((p) => {
                   const isMain = p === config?.defaultPeriodicity;
                   const tag = isMain
-                    ? ' (Entrega Principal)'
+                    ? (lang === 'en' ? ' (Main Delivery)' : ' (Entrega Principal)')
                     : p === 'WEEKLY' && config?.defaultPeriodicity === 'MONTHLY'
-                      ? ' (2ª Entrega)'
+                      ? (lang === 'en' ? ' (2nd Delivery)' : ' (2ª Entrega)')
                       : '';
                   return (
                     <option key={p} value={p}>
-                      {(PERIODICITY_LABELS[p] ?? p) + tag}
+                      {formatPeriodicity(p, lang) + tag}
                     </option>
                   );
                 })}
               </select>
             </div>
             <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Formato (RF-F01)
+              <label className="block text-xs font-semibold text-slate-600 dark:text-[#94A3B8] mb-1">
+                {lang === 'en' ? 'Format' : 'Formato'}
               </label>
               <select
                 value={outputFormat}
                 onChange={(e) => setOutputFormat(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                className="w-full rounded-xl border border-slate-200 dark:border-[#2D3748] px-3 py-2 text-sm bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
               >
                 {allowedFormats.map((fmt) => (
                   <option key={fmt} value={fmt}>
-                    {fmt}
+                    {formatOutputFormat(fmt, lang)}
                   </option>
                 ))}
               </select>
@@ -396,7 +402,7 @@ export default function ProjectDetailPage({
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-display font-bold text-lg text-lagos-navy">
-                  Séries Modulares de 5 Vídeos (RF-04 a RF-08)
+                  {lang === 'en' ? 'Modular 5-Video Series' : 'Séries Modulares de 5 Vídeos'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   Pacote executivo com 1 vídeo de Resumo Geral e 4 vídeos temáticos de aprofundamento.
@@ -411,7 +417,7 @@ export default function ProjectDetailPage({
                 >
                   <div>
                     <div className="font-semibold text-sm text-lagos-navy">
-                      Série {sp.periodicity} · {sp.referencePeriod}
+                      {lang === 'en' ? 'Series' : 'Série'} {formatPeriodicity(sp.periodicity, lang)} · {sp.referencePeriod}
                     </div>
                     <div className="text-xs text-slate-500 mt-0.5">
                       {sp.videos.length} vídeos no pacote ({sp.videos.map((v) => v.status).join(' · ')})
@@ -447,21 +453,31 @@ export default function ProjectDetailPage({
                   <div>
                     <div className="font-semibold text-slate-900">{prod.title}</div>
                     <div className="text-xs text-slate-500">
-                      {PERIODICITY_LABELS[prod.periodicity] ?? prod.periodicity} ·{' '}
-                      {prod.outputFormat ?? 'VIDEO'} · {prod.referencePeriod} · Atualizado em{' '}
+                      {formatPeriodicity(prod.periodicity, lang)} ·{' '}
+                      {formatOutputFormat(prod.outputFormat ?? 'VIDEO', lang)} · {prod.referencePeriod} · {lang === 'en' ? 'Updated at' : 'Atualizado em'}{' '}
                       {new Date(prod.updatedAt).toLocaleString('pt-BR')}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-lagos-navy">
-                      {prod.status}
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-[#1E293B] text-lagos-navy dark:text-[#38BDF8]">
+                      {formatStatus(prod.status, lang)}
                     </span>
                     <Link
                       href={`/projetos/${projectId}/producoes/${prod.id}`}
                       className="px-3.5 py-1.5 rounded-lg bg-lagos-navy text-white text-xs font-semibold"
                     >
-                      Abrir Fluxo →
+                      {lang === 'en' ? 'Open Flow →' : 'Abrir Fluxo →'}
                     </Link>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ id: prod.id, title: prod.title })}
+                        title={t.deleteVideo}
+                        className="px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> {t.deleteVideo}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -478,7 +494,7 @@ export default function ProjectDetailPage({
             {schedules.map((s) => (
               <div key={s.id} className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-xl">
                 <span>
-                  <strong>{s.name}</strong> ({s.periodicity} · {s.outputFormat} · {s.cronExpression})
+                  <strong>{s.name}</strong> ({formatPeriodicity(s.periodicity, lang)} · {formatOutputFormat(s.outputFormat, lang)} · {s.cronExpression})
                 </span>
                 {canEdit && (
                   <button
@@ -507,18 +523,18 @@ export default function ProjectDetailPage({
                 >
                   {enabledPeriodicities.map((p) => (
                     <option key={p} value={p}>
-                      {p}
+                      {formatPeriodicity(p, lang)}
                     </option>
                   ))}
                 </select>
                 <select
                   value={schedForm.outputFormat}
                   onChange={(e) => setSchedForm({ ...schedForm, outputFormat: e.target.value })}
-                  className="sm:col-span-2 rounded-lg border border-slate-200 px-2 py-1.5 text-xs bg-white"
+                  className="sm:col-span-2 rounded-lg border border-slate-200 dark:border-[#2D3748] px-2 py-1.5 text-xs bg-white dark:bg-[#1E293B] dark:text-[#F8FAFC]"
                 >
                   {allowedFormats.map((f) => (
                     <option key={f} value={f}>
-                      {f}
+                      {formatOutputFormat(f, lang)}
                     </option>
                   ))}
                 </select>
@@ -548,7 +564,7 @@ export default function ProjectDetailPage({
                   <span>
                     <strong>{b.name}</strong> ({b.totalItems} itens)
                   </span>
-                  <span className="font-semibold text-emerald-700">{b.status}</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">{formatStatus(b.status, lang)}</span>
                 </div>
                 {b.itemsJson && b.itemsJson.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
@@ -559,7 +575,7 @@ export default function ProjectDetailPage({
                           href={`/projetos/${projectId}/producoes/${item.productionId}`}
                           className="px-2 py-0.5 rounded bg-white border border-slate-200 text-lagos-navy hover:bg-indigo-50 font-semibold"
                         >
-                          {item.outputFormat} →
+                          {formatOutputFormat(item.outputFormat, lang)} →
                         </Link>
                       ) : null,
                     )}
@@ -582,7 +598,7 @@ export default function ProjectDetailPage({
                           if (next.length > 0) setBatchFormats(next);
                         }}
                       />
-                      {fmt}
+                      {formatOutputFormat(fmt, lang)}
                     </label>
                   ))}
                 </div>
@@ -608,6 +624,15 @@ export default function ProjectDetailPage({
 
         <CostDashboardCard projectId={projectId} />
       </main>
+
+      <DeleteProductionModal
+        open={Boolean(deleteTarget)}
+        projectId={projectId}
+        productionId={deleteTarget?.id ?? ''}
+        productionTitle={deleteTarget?.title ?? ''}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={load}
+      />
 
       <SecurityFooter />
     </div>

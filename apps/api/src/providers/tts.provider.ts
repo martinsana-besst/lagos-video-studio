@@ -1,5 +1,13 @@
-import { applyPtBrPronunciation } from '@lagos/shared';
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { applyPtBrPronunciation, clampSpeechRate, ELEVENLABS_PTBR_VOICES } from '@lagos/shared';
 import type { WordTimestamp } from '@lagos/video-engine';
+
+const execFileAsync = promisify(execFile);
 
 export interface SynthesizedSpeechResult {
   audioBuffer: Buffer;
@@ -8,7 +16,7 @@ export interface SynthesizedSpeechResult {
   durationSec: number;
   wordTimestamps: WordTimestamp[];
   spokenText?: string;
-  providerName: 'elevenlabs' | 'local-wav-fallback';
+  providerName: 'elevenlabs' | 'edge-neural-ptbr' | 'system-speech-ptbr' | 'espeak-ptbr' | 'local-wav-fallback';
 }
 
 export interface TtsProvider {
@@ -16,10 +24,53 @@ export interface TtsProvider {
     text: string;
     voiceId: string;
     durationHintSec: number;
+    speed?: number;
     stability?: number;
     similarityBoost?: number;
     glossary?: string[];
   }): Promise<SynthesizedSpeechResult>;
+}
+
+/**
+ * Aplica ajuste de andamento via filtro FFmpeg `atempo` mantendo o tom natural (sem distorção de pitch).
+ */
+export async function applyFfmpegAtempo(
+  audioBuffer: Buffer,
+  extension: 'mp3' | 'wav',
+  speed: number,
+): Promise<Buffer> {
+  const factor = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0));
+  if (Math.abs(factor - 1.0) < 0.01) {
+    return audioBuffer;
+  }
+  if (process.env.VITEST === 'true' && process.env.FORCE_REAL_TTS !== 'true') {
+    return audioBuffer;
+  }
+
+  const tmpId = crypto.randomUUID();
+  const inPath = path.join(os.tmpdir(), `lagos-atempo-in-${tmpId}.${extension}`);
+  const outPath = path.join(os.tmpdir(), `lagos-atempo-out-${tmpId}.${extension}`);
+  try {
+    const mod = await import('ffmpeg-static');
+    const ffmpegBin = (mod.default ?? mod) as unknown as string | null;
+    if (!ffmpegBin || !fs.existsSync(ffmpegBin)) {
+      return audioBuffer;
+    }
+    fs.writeFileSync(inPath, audioBuffer);
+    await execFileAsync(ffmpegBin, ['-y', '-i', inPath, '-filter:a', `atempo=${factor.toFixed(3)}`, outPath], {
+      timeout: 25_000,
+      windowsHide: true,
+    });
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 128) {
+      return fs.readFileSync(outPath);
+    }
+    return audioBuffer;
+  } catch {
+    return audioBuffer;
+  } finally {
+    fs.rmSync(inPath, { force: true });
+    fs.rmSync(outPath, { force: true });
+  }
 }
 
 function buildWordTimestamps(text: string, totalDurationSec: number): WordTimestamp[] {
@@ -31,6 +82,82 @@ function buildWordTimestamps(text: string, totalDurationSec: number): WordTimest
     startSec: Number((idx * slice).toFixed(2)),
     endSec: Number(((idx + 1) * slice).toFixed(2)),
   }));
+}
+
+/**
+ * Lê a duração real de um buffer RIFF/WAVE inspecionando os chunks 'fmt ' e 'data'.
+ */
+export function readWavDurationSec(wavBuffer: Buffer, fallbackSec = 4): number {
+  if (wavBuffer.length < 44 || wavBuffer.toString('ascii', 0, 4) !== 'RIFF') {
+    return fallbackSec;
+  }
+
+  let byteRate = 0;
+  let dataSize = 0;
+  let offset = 12;
+
+  while (offset + 8 <= wavBuffer.length) {
+    const chunkId = wavBuffer.toString('ascii', offset, offset + 4);
+    const chunkSize = wavBuffer.readUInt32LE(offset + 4);
+    const bodyStart = offset + 8;
+
+    if (chunkId === 'fmt ' && bodyStart + 12 <= wavBuffer.length) {
+      byteRate = wavBuffer.readUInt32LE(bodyStart + 8);
+    } else if (chunkId === 'data') {
+      dataSize = chunkSize;
+      break;
+    }
+
+    const paddedSize = chunkSize + (chunkSize % 2);
+    offset = bodyStart + paddedSize;
+  }
+
+  if (byteRate > 0 && dataSize > 0) {
+    return Math.max(2.5, Number((dataSize / byteRate).toFixed(2)));
+  }
+
+  return fallbackSec;
+}
+
+/**
+ * Mede a duração exata em segundos de um buffer de áudio (WAV via header RIFF, MP3 via FFmpeg).
+ */
+export async function getAudioDurationInSeconds(
+  audioBuffer: Buffer,
+  extension: 'wav' | 'mp3',
+  fallbackSec = 4,
+): Promise<number> {
+  if (extension === 'wav') {
+    return readWavDurationSec(audioBuffer, fallbackSec);
+  }
+
+  const tmpAudioPath = path.join(os.tmpdir(), `lagos-probe-${crypto.randomUUID()}.${extension}`);
+  try {
+    fs.writeFileSync(tmpAudioPath, audioBuffer);
+    const mod = await import('ffmpeg-static');
+    const ffmpegBin = (mod.default ?? mod) as unknown as string | null;
+    if (!ffmpegBin || !fs.existsSync(ffmpegBin)) {
+      return fallbackSec;
+    }
+
+    const res = await execFileAsync(ffmpegBin, ['-i', tmpAudioPath]).catch((err) => err as { stderr?: string });
+    const stderr = String((res as { stderr?: string }).stderr ?? '');
+    const m = stderr.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/);
+    if (m) {
+      const hours = Number.parseInt(m[1], 10);
+      const mins = Number.parseInt(m[2], 10);
+      const secs = Number.parseFloat(m[3]);
+      const total = hours * 3600 + mins * 60 + secs;
+      if (Number.isFinite(total) && total > 0) {
+        return Math.max(2.5, Number(total.toFixed(2)));
+      }
+    }
+    return fallbackSec;
+  } catch {
+    return fallbackSec;
+  } finally {
+    fs.rmSync(tmpAudioPath, { force: true });
+  }
 }
 
 function createPcmWavBuffer(durationSec: number, frequencyHz = 220): Buffer {
@@ -55,15 +182,22 @@ function createPcmWavBuffer(durationSec: number, frequencyHz = 220): Buffer {
   buffer.write('data', 36);
   buffer.writeUInt32LE(dataSize, 40);
 
-  // Subtle soft voice-cadence envelope so MP4 muxing and preview audio play cleanly
   for (let i = 0; i < numSamples; i++) {
     const t = i / sampleRate;
     const cadence = 0.5 + 0.5 * Math.sin(2 * Math.PI * 2.2 * t);
-    const sample = Math.sin(2 * Math.PI * frequencyHz * t) * 0.045 * cadence;
+    const sample = Math.sin(2 * Math.PI * frequencyHz * t) * 0.08 * cadence;
     buffer.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
   }
 
   return buffer;
+}
+
+function resolvePreferredGender(voiceId: string): 'Female' | 'Male' {
+  const match = ELEVENLABS_PTBR_VOICES.find((v) => v.voiceId === voiceId);
+  if (match) {
+    return match.gender === 'M' ? 'Male' : 'Female';
+  }
+  return voiceId.startsWith('onw') || voiceId.startsWith('TX3') ? 'Male' : 'Female';
 }
 
 export class LocalWaveSynthesisTtsAdapter implements TtsProvider {
@@ -71,11 +205,13 @@ export class LocalWaveSynthesisTtsAdapter implements TtsProvider {
     text: string;
     voiceId: string;
     durationHintSec: number;
+    speed?: number;
     glossary?: string[];
   }): Promise<SynthesizedSpeechResult> {
     const spokenText = applyPtBrPronunciation(params.text, params.glossary);
-    const durationSec = Math.max(3, params.durationHintSec);
-    const freq = params.voiceId.startsWith('EXA') ? 240 : 185;
+    const speed = clampSpeechRate(params.speed);
+    const durationSec = Math.max(2, Number((Math.max(3, params.durationHintSec) / speed).toFixed(2)));
+    const freq = resolvePreferredGender(params.voiceId) === 'Female' ? 240 : 185;
     const audioBuffer = createPcmWavBuffer(durationSec, freq);
     return {
       audioBuffer,
@@ -89,8 +225,258 @@ export class LocalWaveSynthesisTtsAdapter implements TtsProvider {
   }
 }
 
+/**
+ * Fallback real de narração em português do Brasil (PT-BR):
+ * - Windows: WinRT Windows.Media.SpeechSynthesis (vozes OneCore Microsoft Maria / Daniel pt-BR),
+ *   com fallback para SAPI System.Speech caso necessário.
+ * - Linux / Cloud Run: espeak-ng -v pt-br (ou espeak).
+ */
+export class SystemSpeechPtBrTtsAdapter implements TtsProvider {
+  private readonly lastResortWave = new LocalWaveSynthesisTtsAdapter();
+
+  private async synthesizeWindowsWinRt(spokenText: string, gender: 'Female' | 'Male', outWavPath: string): Promise<void> {
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+      "$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
+      '$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]',
+      '$synth = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer',
+      'try {',
+      '  $voices = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices',
+      '  $preferredGender = $env:LAGOS_TTS_GENDER',
+      "  $voice = $voices | Where-Object { $_.Language -like 'pt-BR*' -and $_.Gender.ToString() -eq $preferredGender } | Select-Object -First 1",
+      "  if (-not $voice) { $voice = $voices | Where-Object { $_.Language -like 'pt*' } | Select-Object -First 1 }",
+      '  if ($voice) { $synth.Voice = $voice }',
+      '  $synth.Options.SpeakingRate = 1.0',
+      '  $asyncOp = $synth.SynthesizeTextToStreamAsync($env:LAGOS_TTS_TEXT)',
+      '  $task = $asTaskGeneric.MakeGenericMethod([Windows.Media.SpeechSynthesis.SpeechSynthesisStream]).Invoke($null, @($asyncOp))',
+      '  $stream = $task.GetAwaiter().GetResult()',
+      '  $netStream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)',
+      '  $ms = New-Object System.IO.MemoryStream',
+      '  $netStream.CopyTo($ms)',
+      '  [System.IO.File]::WriteAllBytes($env:LAGOS_TTS_OUT, $ms.ToArray())',
+      '} finally {',
+      '  $synth.Dispose()',
+      '}',
+    ].join('; ');
+
+    await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      {
+        timeout: 25_000,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          LAGOS_TTS_TEXT: spokenText,
+          LAGOS_TTS_OUT: outWavPath,
+          LAGOS_TTS_GENDER: gender,
+        },
+      },
+    );
+  }
+
+  private async synthesizeWindowsSapi(spokenText: string, outWavPath: string): Promise<void> {
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      'Add-Type -AssemblyName System.Speech',
+      '$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+      'try {',
+      "  $ptVoice = $synth.GetInstalledVoices() | Where-Object { $_.Enabled -and ($_.VoiceInfo.Culture.Name -like 'pt*' -or $_.VoiceInfo.Name -match 'Maria|Daniel|Luciana') } | Select-Object -First 1",
+      '  if ($ptVoice) { $synth.SelectVoice($ptVoice.VoiceInfo.Name) }',
+      '  $synth.Rate = 0',
+      '  $synth.Volume = 100',
+      '  $synth.SetOutputToWaveFile($env:LAGOS_TTS_OUT)',
+      '  $synth.Speak($env:LAGOS_TTS_TEXT)',
+      '} finally {',
+      '  $synth.SetOutputToNull()',
+      '  $synth.Dispose()',
+      '}',
+    ].join('; ');
+
+    await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      {
+        timeout: 25_000,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          LAGOS_TTS_TEXT: spokenText,
+          LAGOS_TTS_OUT: outWavPath,
+        },
+      },
+    );
+  }
+
+  async synthesizeScene(params: {
+    text: string;
+    voiceId: string;
+    durationHintSec: number;
+    speed?: number;
+    glossary?: string[];
+  }): Promise<SynthesizedSpeechResult> {
+    const shouldSkipOsTts =
+      process.env.VITEST === 'true' && process.env.FORCE_REAL_TTS !== 'true';
+    if (shouldSkipOsTts) {
+      return this.lastResortWave.synthesizeScene(params);
+    }
+
+    const speed = clampSpeechRate(params.speed);
+    const spokenText = applyPtBrPronunciation(params.text, params.glossary);
+    const tmpWavPath = path.join(os.tmpdir(), `lagos-tts-${crypto.randomUUID()}.wav`);
+    const gender = resolvePreferredGender(params.voiceId);
+
+    try {
+      if (process.platform === 'win32') {
+        try {
+          await this.synthesizeWindowsWinRt(spokenText, gender, tmpWavPath);
+        } catch {
+          await this.synthesizeWindowsSapi(spokenText, tmpWavPath);
+        }
+        const rawBuffer = fs.readFileSync(tmpWavPath);
+        if (rawBuffer.length < 100) {
+          throw new Error('WAV gerado pelo Windows TTS está vazio.');
+        }
+        const audioBuffer = await applyFfmpegAtempo(rawBuffer, 'wav', speed);
+        const durationSec = readWavDurationSec(
+          audioBuffer,
+          Math.max(2, Number((Math.max(3, params.durationHintSec) / speed).toFixed(2))),
+        );
+        return {
+          audioBuffer,
+          contentType: 'audio/wav',
+          extension: 'wav',
+          durationSec,
+          wordTimestamps: buildWordTimestamps(params.text, durationSec),
+          spokenText,
+          providerName: 'system-speech-ptbr',
+        };
+      }
+
+      // Linux / macOS / Cloud Run
+      const binCandidates = ['espeak-ng', 'espeak'];
+      let synthesized = false;
+      for (const bin of binCandidates) {
+        try {
+          await execFileAsync(bin, ['-v', 'pt-br', '-s', '150', '-p', '48', '-w', tmpWavPath, spokenText], {
+            timeout: 25_000,
+          });
+          synthesized = fs.existsSync(tmpWavPath) && fs.statSync(tmpWavPath).size > 100;
+          if (synthesized) break;
+        } catch {
+          // tenta próximo binário
+        }
+      }
+
+      if (!synthesized) {
+        throw new Error('Nenhum binário espeak-ng/espeak disponível no ambiente.');
+      }
+
+      const rawBuffer = fs.readFileSync(tmpWavPath);
+      const audioBuffer = await applyFfmpegAtempo(rawBuffer, 'wav', speed);
+      const durationSec = readWavDurationSec(
+        audioBuffer,
+        Math.max(2, Number((Math.max(3, params.durationHintSec) / speed).toFixed(2))),
+      );
+      return {
+        audioBuffer,
+        contentType: 'audio/wav',
+        extension: 'wav',
+        durationSec,
+        wordTimestamps: buildWordTimestamps(params.text, durationSec),
+        spokenText,
+        providerName: 'espeak-ptbr',
+      };
+    } catch {
+      return this.lastResortWave.synthesizeScene(params);
+    } finally {
+      fs.rmSync(tmpWavPath, { force: true });
+    }
+  }
+}
+
+/**
+ * Fallback neural natural em PT-BR (Microsoft Edge Neural TTS: FranciscaNeural, AntonioNeural, FabioNeural, BrendaNeural).
+ * Caso esteja sem rede ou falhe, recua para o sintetizador nativo do SO (SystemSpeechPtBrTtsAdapter).
+ */
+export class EdgeNeuralPtBrTtsAdapter implements TtsProvider {
+  private readonly osFallback = new SystemSpeechPtBrTtsAdapter();
+
+  async synthesizeScene(params: {
+    text: string;
+    voiceId: string;
+    durationHintSec: number;
+    speed?: number;
+    glossary?: string[];
+  }): Promise<SynthesizedSpeechResult> {
+    const shouldSkipNetworkTts =
+      process.env.VITEST === 'true' && process.env.FORCE_REAL_TTS !== 'true';
+    if (shouldSkipNetworkTts) {
+      return this.osFallback.synthesizeScene(params);
+    }
+
+    const speed = clampSpeechRate(params.speed);
+    const pct = Math.round((speed - 1.0) * 100);
+    const prosodyRate = `${pct >= 0 ? '+' : ''}${pct}%`;
+    const spokenText = applyPtBrPronunciation(params.text, params.glossary);
+    const voiceMeta = ELEVENLABS_PTBR_VOICES.find((v) => v.voiceId === params.voiceId);
+    const neuralVoiceName =
+      voiceMeta?.neuralVoiceName ||
+      (resolvePreferredGender(params.voiceId) === 'Male'
+        ? 'pt-BR-AntonioNeural'
+        : 'pt-BR-FranciscaNeural');
+
+    let tts: import('msedge-tts').MsEdgeTTS | null = null;
+    try {
+      const { MsEdgeTTS, OUTPUT_FORMAT } = await import('msedge-tts');
+      tts = new MsEdgeTTS({ connectionTimeoutMs: 8000, synthesisTimeoutMs: 20_000 });
+      await tts.setMetadata(neuralVoiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+
+      const { audioStream } = tts.toStream(spokenText, { rate: prosodyRate });
+      const chunks: Buffer[] = [];
+      await new Promise<void>((resolve, reject) => {
+        audioStream.on('data', (chunk: Buffer | Uint8Array) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        });
+        audioStream.on('end', () => resolve());
+        audioStream.on('error', (err: Error) => reject(err));
+      });
+
+      const audioBuffer = Buffer.concat(chunks);
+      if (audioBuffer.length < 256) {
+        throw new Error('Áudio neural Edge TTS vazio.');
+      }
+
+      const durationSec = await getAudioDurationInSeconds(
+        audioBuffer,
+        'mp3',
+        Math.max(2, Number((Math.max(3, params.durationHintSec) / speed).toFixed(2))),
+      );
+
+      return {
+        audioBuffer,
+        contentType: 'audio/mpeg',
+        extension: 'mp3',
+        durationSec,
+        wordTimestamps: buildWordTimestamps(params.text, durationSec),
+        spokenText,
+        providerName: 'edge-neural-ptbr',
+      };
+    } catch {
+      return this.osFallback.synthesizeScene(params);
+    } finally {
+      try {
+        tts?.close();
+      } catch {
+        // ignora erro no fechamento
+      }
+    }
+  }
+}
+
 export class ElevenLabsTtsAdapter implements TtsProvider {
-  private readonly fallback = new LocalWaveSynthesisTtsAdapter();
+  private readonly fallback = new EdgeNeuralPtBrTtsAdapter();
 
   constructor(private readonly apiKey?: string) {}
 
@@ -98,6 +484,7 @@ export class ElevenLabsTtsAdapter implements TtsProvider {
     text: string;
     voiceId: string;
     durationHintSec: number;
+    speed?: number;
     stability?: number;
     similarityBoost?: number;
     glossary?: string[];
@@ -106,7 +493,10 @@ export class ElevenLabsTtsAdapter implements TtsProvider {
       return this.fallback.synthesizeScene(params);
     }
 
+    const speed = clampSpeechRate(params.speed);
+    const elevenSpeed = Number(Math.min(1.2, Math.max(0.7, speed)).toFixed(2));
     const spokenText = applyPtBrPronunciation(params.text, params.glossary);
+    const modelId = process.env.ELEVENLABS_MODEL || 'eleven_multilingual_v2';
 
     try {
       const response = await fetch(
@@ -119,10 +509,13 @@ export class ElevenLabsTtsAdapter implements TtsProvider {
           },
           body: JSON.stringify({
             text: spokenText,
-            model_id: 'eleven_multilingual_v2',
+            model_id: modelId,
             voice_settings: {
-              stability: params.stability ?? 0.55,
-              similarity_boost: params.similarityBoost ?? 0.8,
+              stability: params.stability ?? 0.5,
+              similarity_boost: params.similarityBoost ?? 0.75,
+              style: 0.35,
+              use_speaker_boost: true,
+              speed: elevenSpeed,
             },
           }),
         },
@@ -145,12 +538,22 @@ export class ElevenLabsTtsAdapter implements TtsProvider {
         return this.fallback.synthesizeScene(params);
       }
 
-      const audioBuffer = Buffer.from(data.audio_base64, 'base64');
+      let audioBuffer: Buffer = Buffer.from(data.audio_base64, 'base64');
       const endTimes = data.alignment?.character_end_times_seconds ?? [];
-      const durationSec =
+      let durationSec =
         endTimes.length > 0
-          ? Math.max(params.durationHintSec, Math.ceil(endTimes[endTimes.length - 1]))
-          : params.durationHintSec;
+          ? Math.max(2.5, Number(endTimes[endTimes.length - 1].toFixed(2)))
+          : await getAudioDurationInSeconds(audioBuffer, 'mp3', params.durationHintSec);
+
+      if (speed > 1.2) {
+        const extraFactor = speed / 1.2;
+        audioBuffer = await applyFfmpegAtempo(audioBuffer, 'mp3', extraFactor);
+        durationSec = await getAudioDurationInSeconds(
+          audioBuffer,
+          'mp3',
+          Math.max(2, Number((durationSec / extraFactor).toFixed(2))),
+        );
+      }
 
       return {
         audioBuffer,

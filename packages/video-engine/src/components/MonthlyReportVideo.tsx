@@ -1,5 +1,5 @@
 import React from 'react';
-import { Audio, Sequence, useVideoConfig } from 'remotion';
+import { Audio, interpolate, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { assertDualBranding } from '@lagos/shared';
 import { AvatarPresenterFrame } from './AvatarPresenterFrame.js';
 import { DualBrandOverlay } from './DualBrandOverlay.js';
@@ -14,6 +14,35 @@ import { CriticalAlertsScene } from '../scenes/CriticalAlertsScene.js';
 import { TrendsComparisonScene } from '../scenes/TrendsComparisonScene.js';
 import { RadarMetricsScene } from '../scenes/RadarMetricsScene.js';
 import { RankingClosingScene } from '../scenes/RankingClosingScene.js';
+import { WeeklyDailyCardsScene } from '../scenes/WeeklyDailyCardsScene.js';
+
+const SceneTransitionEnvelope: React.FC<{
+  durationInFrames: number;
+  children: React.ReactNode;
+}> = ({ durationInFrames, children }) => {
+  const frame = useCurrentFrame();
+  const fadeIn = interpolate(frame, [0, 10], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const fadeOut =
+    durationInFrames > 24
+      ? interpolate(frame, [durationInFrames - 8, durationInFrames], [1, 0], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        })
+      : 1;
+  return (
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        opacity: Math.min(fadeIn, fadeOut),
+      }}
+    >
+      {children}
+    </div>
+  );
+};
 
 export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
   clientName,
@@ -26,6 +55,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
   lightPresenceMode = 'AUDIO_WAVE',
   heygenAvatarId,
   heygenVideoUrl = null,
+  backgroundTrackUrl,
   brandKit,
   scenes,
   sceneAudios = [],
@@ -53,7 +83,13 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
         overflow: 'hidden',
       }}
     >
-      <RadarCrossGrid isLightTheme={palette.isLight} accentColor={palette.accent} />
+      <RadarCrossGrid
+        isLightTheme={palette.isLight}
+        accentColor={palette.accent}
+        radialGlowColor={palette.radialGlow}
+      />
+      {backgroundTrackUrl ? <Audio src={backgroundTrackUrl} volume={0.12} /> : null}
+
       {scenes.map((scene, index) => {
         const durationInFrames = Math.max(1, Math.round(scene.durationSec * fps));
         const fromFrame = runningStartFrame;
@@ -70,8 +106,8 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
             from={fromFrame}
             durationInFrames={durationInFrames}
           >
-            <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex' }}>
-              {audioMeta?.audioUrl ? <Audio src={audioMeta.audioUrl} /> : null}
+            <SceneTransitionEnvelope durationInFrames={durationInFrames}>
+              {audioMeta?.audioUrl ? <Audio src={audioMeta.audioUrl} volume={1} /> : null}
 
               {scene.sceneType === 'COVER' && (
                 <CoverScene
@@ -81,6 +117,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
                   periodicity={periodicity}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
               {scene.sceneType === 'EXECUTIVE_SUMMARY' && (
@@ -88,6 +125,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
                   scene={scene}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
               {scene.sceneType === 'CHANNEL_COMPARISON' && (
@@ -95,6 +133,15 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
                   scene={scene}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
+                />
+              )}
+              {scene.sceneType === 'WEEKLY_DAILY_CARDS' && (
+                <WeeklyDailyCardsScene
+                  scene={scene}
+                  visualStyle={visualStyle}
+                  brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
               {scene.sceneType === 'SENTIMENT' && (
@@ -102,20 +149,25 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
                   scene={scene}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
-              {scene.sceneType === 'CRITICAL_ALERTS' && (
+              {(scene.sceneType === 'CRITICAL_ALERTS' ||
+                scene.sceneType === 'RISKS_OPPORTUNITIES' ||
+                scene.sceneType === 'NARRATIVE_RADAR') && (
                 <CriticalAlertsScene
                   scene={scene}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
-              {scene.sceneType === 'TRENDS_COMPARISON' && (
+              {(scene.sceneType === 'TRENDS_COMPARISON' || scene.sceneType === 'TEMPORAL_BARS') && (
                 <TrendsComparisonScene
                   scene={scene}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
               {scene.sceneType === 'RADAR_METRICS' && (
@@ -128,8 +180,11 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
               {scene.sceneType === 'RANKING_CLOSING' && (
                 <RankingClosingScene
                   scene={scene}
+                  clientName={clientName}
+                  referencePeriod={referencePeriod}
                   visualStyle={visualStyle}
                   brandKit={brandKit}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
 
@@ -138,6 +193,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
                   narrationText={scene.narrationText}
                   wordTimestamps={audioMeta?.wordTimestamps ?? []}
                   isLightTheme={palette.isLight}
+                  sceneDurationInFrames={durationInFrames}
                 />
               )}
 
@@ -162,7 +218,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
                 brandKit={brandKit}
                 sourceCitation={scene.sourceCitation}
               />
-            </div>
+            </SceneTransitionEnvelope>
           </Sequence>
         );
       })}

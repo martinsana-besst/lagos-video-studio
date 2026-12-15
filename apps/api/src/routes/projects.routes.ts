@@ -9,6 +9,7 @@ import {
   ELEVENLABS_PTBR_VOICES,
   isGlobalAdmin,
   ProjectConfigUpdateSchema,
+  resolveClientDriveSubfolderName,
   type ProjectRole,
   UpdateProjectMetaSchema,
 } from '@lagos/shared';
@@ -159,6 +160,12 @@ export function registerProjectRoutes(
         isInternal: data.isInternal,
         status: data.status,
         clientDriveFolderId: data.clientDriveFolderId ?? null,
+        driveSubfolderName: resolveClientDriveSubfolderName({
+          slug: data.slug,
+          clientName: data.clientName,
+          name: data.name,
+          isInternal: data.isInternal,
+        }),
         pendingFieldsJson: data.pendingFields,
       })
       .returning();

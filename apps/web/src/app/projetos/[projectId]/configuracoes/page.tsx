@@ -15,6 +15,8 @@ import {
 } from '@lagos/shared';
 import { apiFetch, ApiError, withAuthQuery } from '@/lib/api';
 import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNavbar';
+import { useLanguage } from '@/components/LanguageProvider';
+import { formatOutputFormat, formatPeriodicity, formatVisualStyle } from '@/lib/i18n';
 
 export default function ProjectSettingsPage({
   params,
@@ -23,7 +25,9 @@ export default function ProjectSettingsPage({
 }) {
   const { projectId } = use(params);
   const router = useRouter();
+  const { lang } = useLanguage();
   const [user, setUser] = useState<CurrentUser | null>(null);
+  const [elevenLabsConfigured, setElevenLabsConfigured] = useState(true);
   const [projectName, setProjectName] = useState('');
   const [projectMeta, setProjectMeta] = useState<{
     status: string;
@@ -135,7 +139,10 @@ export default function ProjectSettingsPage({
             role: string;
             config: NonNullable<typeof config>;
           }>(`/api/projects/${projectId}`),
-          apiFetch<{ settings: { driveExportFolderId: string } }>('/api/system/settings'),
+          apiFetch<{
+            settings: { driveExportFolderId: string };
+            integrations?: { elevenLabsConfigured: boolean };
+          }>('/api/system/settings'),
           apiFetch<{ mapping: SpreadsheetMapping }>(`/api/projects/${projectId}/spreadsheet-mapping`),
           apiFetch<{
             connections: Array<{
@@ -162,6 +169,7 @@ export default function ProjectSettingsPage({
         setRole(projRes.role);
         setConfig(projRes.config);
         setDriveFolderId(sysRes.settings.driveExportFolderId);
+        setElevenLabsConfigured(sysRes.integrations?.elevenLabsConfigured ?? true);
         setMapping(mapRes.mapping);
         setConnections(connRes.connections);
         setConnectors(apiConnRes.connectors);
@@ -215,7 +223,7 @@ export default function ProjectSettingsPage({
           incompletePeriodPolicy: config.incompletePeriodPolicy,
         }),
       });
-      setMsg('Configurações do projeto salvas com sucesso (RF-N03).');
+      setMsg(lang === 'en' ? 'Client settings saved successfully.' : 'Configurações do cliente salvas com sucesso.');
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao salvar configurações');
     }
@@ -241,7 +249,7 @@ export default function ProjectSettingsPage({
       );
       setConnectors((prev) => [res.connector, ...prev]);
       setNewConn({ name: '', connectorType: 'REST_JSON', endpointUrl: '', authType: 'NONE', authEnvVar: '' });
-      setMsg('Conector de API cadastrado (RF-D02 · segredo via variável de ambiente).');
+      setMsg(lang === 'en' ? 'API connector registered (secret referenced by environment variable).' : 'Conector de API cadastrado (credencial lida por variável de ambiente).');
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao cadastrar conector');
     }
@@ -273,7 +281,7 @@ export default function ProjectSettingsPage({
         method: 'PUT',
         body: JSON.stringify(mapping),
       });
-      setMsg('Mapeamento de planilha do projeto atualizado (RF-D01d).');
+      setMsg(lang === 'en' ? 'Client spreadsheet mapping updated.' : 'Mapeamento de planilha atualizado com sucesso.');
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao salvar mapeamento');
     }
@@ -298,7 +306,7 @@ export default function ProjectSettingsPage({
       });
       setConnections((prev) => [...prev, res.connection]);
       setNewSheet({ spreadsheetIdOrUrl: '', label: '', tabName: 'Indicadores' });
-      setMsg('Link do Google Sheets autorizado exclusivamente para este projeto (RF-D01c).');
+      setMsg(lang === 'en' ? 'Google Sheets link authorized exclusively for this client.' : 'Link do Google Sheets autorizado exclusivamente para este cliente.');
     } catch (err) {
       setErrMsg(err instanceof ApiError ? err.message : 'Erro ao autorizar planilha');
     }
@@ -320,7 +328,9 @@ export default function ProjectSettingsPage({
             Configurações do Projeto · {projectName}
           </h1>
           <p className="text-sm text-slate-500">
-            Identidade visual, periodicidades, voz ElevenLabs, política de período incompleto e mapeamento de planilhas (RF-N03, RF-D01c/d).
+            {lang === 'en'
+              ? 'Visual identity, periodicities, ElevenLabs voices, incomplete-period policy, and spreadsheet mapping.'
+              : 'Identidade visual, periodicidades, voz ElevenLabs, política de período incompleto e mapeamento de planilhas.'}
           </p>
         </div>
 
@@ -340,7 +350,7 @@ export default function ProjectSettingsPage({
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-bold text-slate-900">
-                  Identidade Visual (Co-branding Obrigatório — RF-P08)
+                  {lang === 'en' ? 'Visual Identity (Mandatory Co-branding)' : 'Identidade Visual (Co-branding Obrigatório)'}
                 </h2>
                 <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-lagos-navy flex items-center gap-1">
                   <Lock className="w-3 h-3" /> Cliente + Lagos sempre ativo
@@ -402,17 +412,17 @@ export default function ProjectSettingsPage({
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Entrega Principal (RF-R07)
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-[#94A3B8] mb-1">
+                    {lang === 'en' ? 'Main Delivery' : 'Entrega Principal'}
                   </label>
                   <select
                     value={config.defaultPeriodicity}
                     onChange={(e) => setConfig({ ...config, defaultPeriodicity: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 dark:border-[#2D3748] dark:bg-[#1E293B] dark:text-[#F8FAFC] px-3 py-2 text-sm"
                   >
                     {PERIODICITIES.map((p) => (
                       <option key={p} value={p}>
-                        {p}
+                        {formatPeriodicity(p, lang)}
                       </option>
                     ))}
                   </select>
@@ -503,7 +513,7 @@ export default function ProjectSettingsPage({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Pasta do Cliente no Drive (RF-E06)
+                      {lang === 'en' ? 'Client Folder in Drive' : 'Pasta do Cliente no Drive'}
                     </label>
                     <input
                       value={projectMeta.clientDriveFolderId}
@@ -516,17 +526,17 @@ export default function ProjectSettingsPage({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Formato e Proporção Padrão (RF-F01 / RF-E02)
+                      {lang === 'en' ? 'Default Format & Aspect Ratio' : 'Formato e Proporção Padrão'}
                     </label>
                     <div className="grid grid-cols-2 gap-2">
                       <select
                         value={config.defaultFormat ?? 'VIDEO'}
                         onChange={(e) => setConfig({ ...config, defaultFormat: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                        className="w-full rounded-xl border border-slate-200 dark:border-[#2D3748] dark:bg-[#1E293B] dark:text-[#F8FAFC] px-3 py-2 text-sm"
                       >
                         {OUTPUT_FORMATS.map((f) => (
                           <option key={f} value={f}>
-                            {f}
+                            {formatOutputFormat(f, lang)}
                           </option>
                         ))}
                       </select>
@@ -591,14 +601,16 @@ export default function ProjectSettingsPage({
                               if (next.length > 0) setConfig({ ...config, enabledPeriodicities: next });
                             }}
                           />
-                          {p}
+                          {formatPeriodicity(p, lang)}
                         </label>
                       );
                     })}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="font-semibold text-slate-600">Estilos visuais permitidos (RF-F03):</span>
+                    <span className="font-semibold text-slate-600 dark:text-[#94A3B8]">
+                      {lang === 'en' ? 'Allowed visual styles:' : 'Estilos visuais permitidos:'}
+                    </span>
                     {VISUAL_STYLES.map((st) => {
                       const current = config.allowedStyles ?? ['INSTITUCIONAL'];
                       return (
@@ -613,14 +625,16 @@ export default function ProjectSettingsPage({
                               if (next.length > 0) setConfig({ ...config, allowedStyles: next });
                             }}
                           />
-                          {st}
+                          {formatVisualStyle(st, lang)}
                         </label>
                       );
                     })}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="font-semibold text-slate-600">Formatos permitidos (RF-F03):</span>
+                    <span className="font-semibold text-slate-600 dark:text-[#94A3B8]">
+                      {lang === 'en' ? 'Allowed formats:' : 'Formatos permitidos:'}
+                    </span>
                     {OUTPUT_FORMATS.map((fmt) => {
                       const current = config.allowedFormats ?? ['VIDEO'];
                       return (
@@ -635,55 +649,124 @@ export default function ProjectSettingsPage({
                               if (next.length > 0) setConfig({ ...config, allowedFormats: next });
                             }}
                           />
-                          {fmt}
+                          {formatOutputFormat(fmt, lang)}
                         </label>
                       );
                     })}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <label className="inline-flex items-center gap-1.5 font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(config.avatarEnabled)}
-                        onChange={(e) => setConfig({ ...config, avatarEnabled: e.target.checked })}
-                      />
-                      Ativar Avatar (RF-P06)
-                    </label>
-                    <label className="inline-flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
+                  {!elevenLabsConfigured && (
+                    <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+                      {lang === 'en'
+                        ? 'ElevenLabs API key pending on the server: natural PT-BR neural fallback voices are active until ELEVENLABS_API_KEY is configured.'
+                        : 'Chave ElevenLabs pendente no servidor: utilizando vozes neurais naturais em português como alternativa até a configuração da chave ElevenLabs.'}
+                    </div>
+                  )}
+
+                  {/* Apresentador / Avatar — 3 cards selecionáveis */}
+                  <div className="space-y-3 bg-slate-50 dark:bg-[#1E293B] p-4 rounded-xl border border-slate-200 dark:border-[#2D3748]">
+                    <div className="text-xs font-bold text-lagos-navy dark:text-[#F8FAFC]">
+                      {lang === 'en' ? 'Presenter / Avatar' : 'Apresentador / Avatar'}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfig({
+                            ...config,
+                            avatarEnabled: false,
+                            allowHeygenRealistic: false,
+                            allowInternalCartoonAvatar: false,
+                          })
+                        }
+                        className={`text-left p-3 rounded-xl border transition ${
+                          !config.avatarEnabled
+                            ? 'border-lagos-navy dark:border-[#0EA5E9] bg-white dark:bg-[#111827] ring-1 ring-lagos-navy dark:ring-[#0EA5E9]'
+                            : 'border-slate-200 dark:border-[#2D3748] bg-white/60 dark:bg-[#0F172A] hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-lagos-navy dark:text-[#F8FAFC]">
+                          {lang === 'en' ? 'No Avatar' : 'Sem Avatar'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] mt-1">
+                          {lang === 'en'
+                            ? 'Motion graphics, radar, and executive data charts only.'
+                            : 'Apenas motion graphics e gráficos executivos. Padrão para relatórios.'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfig({
+                            ...config,
+                            avatarEnabled: true,
+                            allowHeygenRealistic: true,
+                            allowInternalCartoonAvatar: false,
+                          })
+                        }
+                        className={`text-left p-3 rounded-xl border transition ${
+                          config.avatarEnabled && config.allowHeygenRealistic && !config.allowInternalCartoonAvatar
+                            ? 'border-lagos-navy dark:border-[#0EA5E9] bg-white dark:bg-[#111827] ring-1 ring-lagos-navy dark:ring-[#0EA5E9]'
+                            : 'border-slate-200 dark:border-[#2D3748] bg-white/60 dark:bg-[#0F172A] hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-lagos-navy dark:text-[#F8FAFC]">
+                          {lang === 'en' ? 'Realistic Avatar (HeyGen)' : 'Avatar Realista (HeyGen)'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] mt-1">
+                          {lang === 'en'
+                            ? 'Realistic human presenter synced with the narration for client deliverables.'
+                            : 'Apresentador humano realista sincronizado com a narração para entregas de clientes.'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
                         disabled={!projectMeta.isInternal}
-                        checked={config.allowInternalCartoonAvatar}
-                        onChange={(e) =>
-                          setConfig({ ...config, allowInternalCartoonAvatar: e.target.checked })
+                        onClick={() =>
+                          setConfig({
+                            ...config,
+                            avatarEnabled: true,
+                            allowInternalCartoonAvatar: true,
+                            allowHeygenRealistic: false,
+                          })
                         }
-                      />
-                      Avatar Cartoon/Anime (Só interno · RF-P06a)
-                    </label>
-                    <label className="inline-flex items-center gap-1.5">
+                        className={`text-left p-3 rounded-xl border transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                          config.avatarEnabled && config.allowInternalCartoonAvatar
+                            ? 'border-lagos-navy dark:border-[#0EA5E9] bg-white dark:bg-[#111827] ring-1 ring-lagos-navy dark:ring-[#0EA5E9]'
+                            : 'border-slate-200 dark:border-[#2D3748] bg-white/60 dark:bg-[#0F172A] hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-lagos-navy dark:text-[#F8FAFC]">
+                          {lang === 'en' ? 'Cartoon Avatar (Lagos Internal)' : 'Avatar Ilustrado / Cartoon (Uso Interno Lagos)'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8] mt-1">
+                          {projectMeta.isInternal
+                            ? (lang === 'en'
+                                ? 'Enabled exclusively for Lagos internal videos (blocked from external client folders).'
+                                : 'Habilitado exclusivamente para vídeos internos da Lagos (bloqueado para pastas de clientes).')
+                            : (lang === 'en'
+                                ? 'Available only for Lagos internal workspaces.'
+                                : 'Disponível apenas para o workspace interno da Lagos.')}
+                        </div>
+                      </button>
+                    </div>
+                    {config.avatarEnabled && config.allowHeygenRealistic && (
                       <input
-                        type="checkbox"
-                        checked={Boolean(config.allowHeygenRealistic)}
-                        onChange={(e) =>
-                          setConfig({ ...config, allowHeygenRealistic: e.target.checked })
-                        }
-                      />
-                      Avatar Realista HeyGen (RF-P06b)
-                    </label>
-                    {config.allowHeygenRealistic && (
-                      <input
-                        placeholder="ID Padrão Avatar HeyGen"
+                        placeholder={lang === 'en' ? 'Default HeyGen Avatar ID' : 'ID Padrão do Avatar HeyGen'}
                         value={config.heygenAvatarId ?? ''}
                         onChange={(e) => setConfig({ ...config, heygenAvatarId: e.target.value })}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs bg-white"
+                        className="w-full md:w-80 rounded-lg border border-slate-200 dark:border-[#2D3748] px-3 py-1.5 text-xs bg-white dark:bg-[#111827] dark:text-[#F8FAFC]"
                       />
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 text-xs bg-indigo-50/50 p-3 rounded-xl border border-indigo-200">
+                  <div className="flex flex-wrap items-center gap-4 text-xs bg-indigo-50/50 dark:bg-[#1E293B] p-3 rounded-xl border border-indigo-200 dark:border-[#2D3748]">
                     <div>
-                      <span className="font-bold text-lagos-navy">Modo de Edição (RF-N06):</span>
+                      <span className="font-bold text-lagos-navy dark:text-[#F8FAFC]">
+                        {lang === 'en' ? 'Editing Mode:' : 'Modo de Edição:'}
+                      </span>
                       <select
                         value={config.editingMode ?? 'PROMPT_ONLY'}
                         onChange={(e) => {
@@ -694,21 +777,25 @@ export default function ProjectSettingsPage({
                             ricModePaused: mode === 'PROMPT_ONLY',
                           });
                         }}
-                        className="ml-2 rounded-lg border border-slate-200 px-2.5 py-1 text-xs bg-white"
+                        className="ml-2 rounded-lg border border-slate-200 dark:border-[#2D3748] px-2.5 py-1 text-xs bg-white dark:bg-[#111827] dark:text-[#F8FAFC]"
                       >
-                        <option value="PROMPT_ONLY">Uso Interno Lagos (Exclusivo via Prompt · RIC Pausado)</option>
-                        <option value="MANUAL_RIC">Versão RIC (Edição Manual de Cenas Ativada)</option>
+                        <option value="PROMPT_ONLY">
+                          {lang === 'en' ? 'Lagos Internal (Prompt + Inline Scenes)' : 'Uso Interno Lagos (Prompt + Edição Livre)'}
+                        </option>
+                        <option value="MANUAL_RIC">
+                          {lang === 'en' ? 'Manual Scene Editing Enabled' : 'Edição Manual de Cenas Ativada'}
+                        </option>
                       </select>
                     </div>
-                    <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-[#CBD5E1]">
                       <input
                         type="checkbox"
                         checked={config.ricModePaused ?? true}
                         onChange={(e) => setConfig({ ...config, ricModePaused: e.target.checked })}
                       />
-                      Versão RIC Pausada por padrão
+                      {lang === 'en' ? 'Legacy manual-only mode paused by default' : 'Modo alternativo pausado por padrão'}
                     </label>
-                    <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-[#CBD5E1]">
                       <input
                         type="checkbox"
                         checked={Boolean(config.clientDirectLoginEnabled)}
@@ -716,13 +803,13 @@ export default function ProjectSettingsPage({
                           setConfig({ ...config, clientDirectLoginEnabled: e.target.checked })
                         }
                       />
-                      Permitir login direto do Cliente (CLIENTE_VIEW)
+                      {lang === 'en' ? 'Allow direct client view-only login' : 'Permitir login direto do cliente'}
                     </label>
                   </div>
 
-                  <div className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div className="text-xs font-semibold text-slate-700">
-                      Regras de Validação Automática do Projeto (RF-02 / RF-A01)
+                  <div className="space-y-2 bg-slate-50 dark:bg-[#1E293B] p-3 rounded-xl border border-slate-200 dark:border-[#2D3748]">
+                    <div className="text-xs font-semibold text-slate-700 dark:text-[#F8FAFC]">
+                      {lang === 'en' ? 'Automated Data Validation Rules' : 'Regras de Validação Automática'}
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
                       {config.validationRulesJson.map((rule, rIdx) => (
@@ -737,7 +824,7 @@ export default function ProjectSettingsPage({
                             }}
                           />
                           <span>
-                            {rule.label} ({rule.severity})
+                            {rule.label} ({rule.severity === 'BLOCKING' ? (lang === 'en' ? 'Blocking' : 'Bloqueante') : (lang === 'en' ? 'Alert' : 'Alerta')})
                           </span>
                         </label>
                       ))}
@@ -745,9 +832,9 @@ export default function ProjectSettingsPage({
                   </div>
                 </div>
 
-                <div className="text-xs text-slate-500">
-                  <strong>Pasta Única no Drive (RF-E04/E05):</strong>{' '}
-                  <code className="bg-slate-100 px-2 py-0.5 rounded">{driveFolderId}</code>
+                <div className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                  <strong>{lang === 'en' ? 'Company Root Drive Folder:' : 'Pasta Única no Drive:'}</strong>{' '}
+                  <code className="bg-slate-100 dark:bg-[#1E293B] px-2 py-0.5 rounded">{driveFolderId}</code>
                 </div>
                 <button
                   type="submit"
@@ -761,7 +848,7 @@ export default function ProjectSettingsPage({
           </form>
         )}
 
-        {/* Mapeamento de Planilha por Projeto (RF-D01d) */}
+        {/* Mapeamento de Planilha por Projeto */}
         {mapping && (
           <form
             onSubmit={handleSaveMapping}
@@ -770,7 +857,7 @@ export default function ProjectSettingsPage({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 font-display font-bold text-slate-900">
                 <Table className="w-5 h-5 text-lagos-navy" />
-                Mapeamento de Planilha e Modelo Padrão (RF-D01d)
+                {lang === 'en' ? 'Spreadsheet & Template Mapping' : 'Mapeamento de Planilha e Modelo Padrão'}
               </div>
               <div className="flex items-center gap-2">
                 <a
@@ -849,11 +936,11 @@ export default function ProjectSettingsPage({
           </form>
         )}
 
-        {/* Google Sheets Autorizados (RF-D01c) */}
+        {/* Google Sheets Autorizados */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-2 font-display font-bold text-slate-900">
             <Link2 className="w-5 h-5 text-lagos-navy" />
-            Planilhas Google Sheets Autorizadas para este Projeto (RF-D01c)
+            {lang === 'en' ? 'Authorized Google Sheets for this Client' : 'Planilhas Google Sheets Autorizadas'}
           </div>
 
           {connections.length > 0 && (
@@ -898,11 +985,11 @@ export default function ProjectSettingsPage({
           </form>
         </div>
 
-        {/* Conectores de API e Importação Automática (RF-D02 / RF-D03) */}
+        {/* Conectores de API e Importação Automática */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-2 font-display font-bold text-slate-900">
             <Webhook className="w-5 h-5 text-lagos-navy" />
-            Conectores de API &amp; Importação Automática de Bases (RF-D02, RF-D03)
+            {lang === 'en' ? 'API Connectors & Automatic Base Import' : 'Conectores de API e Importação Automática'}
           </div>
           {connectors.length > 0 && (
             <div className="space-y-2">

@@ -38,6 +38,7 @@ export interface VideoCompositionProps {
   lightPresenceMode?: LightPresenceMode;
   heygenAvatarId?: string | null;
   heygenVideoUrl?: string | null;
+  backgroundTrackUrl?: string;
   brandKit: BrandKit;
   scenes: ScriptScene[];
   sceneAudios?: SceneAudioPayload[];
@@ -66,44 +67,53 @@ export function getStylePalette(style: VisualStyle, brandKit: BrandKit) {
     return {
       bgPrimary: '#F8FAFC',
       bgSecondary: '#EEF2FF',
+      radialGlow: 'rgba(109, 29, 92, 0.08)',
       cardBg: '#FFFFFF',
       textPrimary: '#0F172A',
       textMuted: '#475569',
-      accent: brandKit.primaryColor || '#252375',
-      highlight: brandKit.accentColor || '#00DCEE',
-      magenta: '#FF005A',
-      positive: '#00F39A',
-      muted: '#AFAFAF',
+      accent: brandKit.primaryColor || '#181A6B',
+      cyan: '#00D1FF',
+      highlight: '#00E5FF',
+      magenta: '#FF1E56',
+      magentaCard: '#E11D48',
+      positive: '#00C4DF',
+      muted: '#64748B',
       isLight: true,
     };
   }
   if (style === 'DOCUMENTAL') {
     return {
       bgPrimary: '#0B1120',
-      bgSecondary: '#1E293B',
-      cardBg: 'rgba(15, 23, 42, 0.85)',
-      textPrimary: '#F8FAFC',
-      textMuted: '#CBD5E1',
-      accent: brandKit.accentColor || '#00DCEE',
-      highlight: '#FF005A',
-      magenta: '#FF005A',
-      positive: '#00F39A',
-      muted: '#AFAFAF',
+      bgSecondary: '#161A4A',
+      radialGlow: '#6D1D5C',
+      cardBg: 'rgba(15, 23, 42, 0.78)',
+      textPrimary: '#FFFFFF',
+      textMuted: '#94A3B8',
+      accent: '#00E5FF',
+      cyan: '#00D1FF',
+      highlight: '#FF1E56',
+      magenta: '#FF1E56',
+      magentaCard: '#E11D48',
+      positive: '#00E5FF',
+      muted: '#94A3B8',
       isLight: false,
     };
   }
-  // INSTITUCIONAL (Padrão Oficial RNF-01 Lagos Data Intelligence)
+  // INSTITUCIONAL (Padrão Oficial Lagos Data Intelligence – Relatório de Entregas)
   return {
-    bgPrimary: brandKit.primaryColor || '#252375',
-    bgSecondary: '#16144D',
-    cardBg: 'rgba(255, 255, 255, 0.08)',
+    bgPrimary: '#181A6B',
+    bgSecondary: '#201B7A',
+    radialGlow: '#6D1D5C',
+    cardBg: 'rgba(255, 255, 255, 0.07)',
     textPrimary: '#FFFFFF',
-    textMuted: '#AFAFAF',
-    accent: brandKit.accentColor || '#00DCEE',
-    highlight: '#FF005A',
-    magenta: '#FF005A',
-    positive: '#00F39A',
-    muted: '#AFAFAF',
+    textMuted: '#94A3B8',
+    accent: '#00E5FF',
+    cyan: '#00D1FF',
+    highlight: '#FF1E56',
+    magenta: '#FF1E56',
+    magentaCard: '#E11D48',
+    positive: '#00E5FF',
+    muted: '#94A3B8',
     isLight: false,
   };
 }

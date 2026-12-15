@@ -46,6 +46,8 @@ export const projects = pgTable('projects', {
   isInternal: boolean('is_internal').notNull().default(false),
   status: text('status').notNull().default('ACTIVE'),
   clientDriveFolderId: text('client_drive_folder_id'),
+  driveSubfolderName: text('drive_subfolder_name'),
+  resolvedDriveSubfolderId: text('resolved_drive_subfolder_id'),
   pendingFieldsJson: jsonb('pending_fields_json').$type<string[]>().notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -112,6 +114,7 @@ export const productions = pgTable('productions', {
   periodEnd: text('period_end'),
   selectedStyle: text('selected_style').notNull().default('INSTITUCIONAL'),
   selectedVoiceId: text('selected_voice_id').notNull(),
+  speechRate: doublePrecision('speech_rate').notNull().default(1.0),
   avatarMode: text('avatar_mode').notNull().default('NONE'),
   status: text('status').notNull().default('DRAFT_UPLOAD'),
   completenessConfirmed: boolean('completeness_confirmed').notNull().default(false),
@@ -409,6 +412,7 @@ export const renderJobs = pgTable('render_jobs', {
   aspectRatio: text('aspect_ratio').notNull().default('16:9'),
   renderVersion: text('render_version').notNull().default('VERSION_A_PPT_VOICE'),
   autoDucking: boolean('auto_ducking').notNull().default(true),
+  speechRate: doublePrecision('speech_rate').notNull().default(1.0),
   avatarMode: text('avatar_mode').notNull().default('NONE'),
   avatarPlacement: text('avatar_placement').notNull().default('INTRO_OUTRO_ONLY'),
   lightPresenceMode: text('light_presence_mode').notNull().default('AUDIO_WAVE'),
@@ -422,6 +426,10 @@ export const renderJobs = pgTable('render_jobs', {
         sceneNumber: number;
         storageKey: string;
         durationSec: number;
+        sceneDurationSec?: number;
+        durationInFrames?: number;
+        providerName?: string;
+        speechRate?: number;
         wordTimestamps: Array<{ word: string; startSec: number; endSec: number }>;
       }>
     >()

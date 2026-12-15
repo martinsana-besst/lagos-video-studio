@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
+  canDeleteProduction,
   canEditProduction,
   CreateProductionSchema,
   DAYS_OF_WEEK,
@@ -672,6 +673,90 @@ export function registerProductionRoutes(
       );
 
       return reply.send({ history });
+    },
+  );
+
+  // RF-V05 / Limpeza: Excluir produção e remover arquivos renderizados/áudios/documentos do Storage
+  app.delete(
+    '/api/projects/:projectId/productions/:productionId',
+    { preHandler: [requireAuth, requireProjectAccess] },
+    async (request, reply) => {
+      const user = request.authUser!;
+      const { project, projectRole } = request.projectAccess!;
+      const { productionId } = request.params as { productionId: string };
+
+      if (!canDeleteProduction(user, projectRole)) {
+        return reply.status(403).send({
+          code: 'FORBIDDEN_DELETE_PRODUCTION',
+          message: 'Apenas Analista, Gestão de Projetos ou Administrador podem excluir produções.',
+        });
+      }
+
+      const found = await withProjectContext(db, project.id, async (tx) => {
+        const [prod] = await tx
+          .select()
+          .from(productions)
+          .where(eq(productions.id, productionId))
+          .limit(1);
+        if (!prod) return null;
+
+        const jobs = await tx
+          .select({ outputVideoStorageKey: renderJobs.outputVideoStorageKey })
+          .from(renderJobs)
+          .where(eq(renderJobs.productionId, productionId));
+        return { prod, jobs };
+      });
+
+      if (!found) {
+        return reply.status(404).send({ code: 'PRODUCTION_NOT_FOUND', message: 'Produção não encontrada.' });
+      }
+
+      let deletedFilesCount = await deps.storage.deleteProductionObjects(project.id, productionId);
+      for (const j of found.jobs) {
+        if (j.outputVideoStorageKey) {
+          try {
+            const removedExtra = await deps.storage.deleteObject(project.id, j.outputVideoStorageKey);
+            if (removedExtra) deletedFilesCount += 1;
+          } catch {
+            // já removido pela pasta da produção
+          }
+        }
+      }
+
+      await withProjectContext(db, project.id, async (tx) => {
+        // Desvincula referências circulares antes da exclusão em cascata
+        await tx
+          .update(productions)
+          .set({ currentScriptVersionId: null, currentRenderJobId: null })
+          .where(eq(productions.id, productionId));
+
+        await tx.delete(productions).where(eq(productions.id, productionId));
+
+        // Registra auditoria permanente no nível do projeto (productionId: null após exclusão)
+        await recordHistory(tx, {
+          projectId: project.id,
+          productionId: null,
+          actionType: 'PRODUCTION_DELETED',
+          summary: `Produção "${found.prod.title}" (${found.prod.referencePeriod}) excluída por ${user.name} (${deletedFilesCount} arquivo(s) removidos do storage)`,
+          details: {
+            deletedProductionId: productionId,
+            title: found.prod.title,
+            referencePeriod: found.prod.referencePeriod,
+            periodicity: found.prod.periodicity,
+            outputFormat: found.prod.outputFormat,
+            statusAtDeletion: found.prod.status,
+            deletedFilesCount,
+          },
+          actor: user,
+          actorProjectRole: projectRole,
+        });
+      });
+
+      return reply.send({
+        deleted: true,
+        productionId,
+        deletedFilesCount,
+      });
     },
   );
 }

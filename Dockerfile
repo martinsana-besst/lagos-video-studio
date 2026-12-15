@@ -6,6 +6,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     ffmpeg \
+    espeak-ng \
     fonts-liberation \
     fonts-dejavu-core \
     ca-certificates \

@@ -1,8 +1,47 @@
-node_modules
-.next
-dist
-.data
+# Variáveis de ambiente e segredos (nunca publicar no GitHub)
 .env
-.env.local
+.env.*
+!.env.example
+.env.yaml
+.env.*.yaml
+
+# Dependências e caches de build
+node_modules/
+.next/
+out/
+dist/
+build/
+.remotion/
+.turbo/
+.cache/
+.netlify/
+coverage/
 *.tsbuildinfo
-.remotion
+
+# Banco local (PGlite), storage local e outbox temporário
+.data/
+
+# Arquivos de mídia e renderizações locais temporárias
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+*.m4a
+
+# Credenciais Google Cloud / Service Accounts e chaves privadas
+*service-account*.json
+*service_account*.json
+credentials.json
+gcloud-key*.json
+*.pem
+*.key
+*.p12
+
+# Logs e arquivos de sistema operacional
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db

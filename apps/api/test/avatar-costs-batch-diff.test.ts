@@ -207,7 +207,7 @@ describe('Etapa 5: Avatar cartoon/HeyGen, Custos, Conectores API, Agendamentos/L
       url: `/api/projects/${seeded.lagosInternalProjectId}/productions/${lagosProdId}/deliver-to-client`,
       headers: { authorization: `Bearer ${adminToken}` },
       payload: {
-        targetClientFolderId: '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe',
+        targetClientFolderId: '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5',
       },
     });
     expect(blockedDeliveryRes.statusCode).toBe(403);

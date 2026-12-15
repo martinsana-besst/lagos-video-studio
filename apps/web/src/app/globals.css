@@ -8,6 +8,155 @@
 }
 
 body {
-  background-color: #f6f7fb;
-  color: #0f172a;
+  background-color: #f8fafc;
+  color: #1e293b;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ============================================================================
+ * MODO ESCURO INSTITUCIONAL LAGOS (#090D16 fundo · #111827/#1E293B cards · #2D3748 bordas)
+ * Cobre também variantes com opacidade (/70, /40, /30) para eliminar blocos brancos estourados.
+ * ========================================================================== */
+html.dark body,
+html.dark .bg-lagos-surface {
+  background-color: #090d16;
+  color: #f8fafc;
+}
+
+html.dark [class*='bg-white'] {
+  background-color: #111827;
+}
+
+/* Preserva a pílula branca do logotipo LAGOS no cabeçalho azul royal */
+html.dark header [class*='bg-white']:not([class*='bg-white/']) {
+  background-color: #ffffff;
+  color: #111b73;
+}
+
+html.dark header [class*='bg-white/'] {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark [class*='bg-slate-50'],
+html.dark [class*='bg-gray-50'] {
+  background-color: #1e293b;
+}
+
+html.dark [class*='bg-slate-100'],
+html.dark [class*='bg-slate-200'] {
+  background-color: #1e293b;
+  border-color: #2d3748;
+}
+
+html.dark [class*='border-slate-200'],
+html.dark [class*='border-slate-100'],
+html.dark [class*='border-slate-300'],
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #2d3748;
+}
+
+html.dark [class*='text-slate-900'],
+html.dark [class*='text-slate-800'],
+html.dark [class*='text-slate-700'] {
+  color: #f8fafc;
+}
+
+html.dark [class*='text-slate-600'],
+html.dark [class*='text-slate-500'],
+html.dark [class*='text-slate-400'] {
+  color: #94a3b8;
+}
+
+html.dark .text-lagos-navy:not(header .bg-white):not(header .bg-white *) {
+  color: #38bdf8;
+}
+
+html.dark [class*='bg-indigo-50'],
+html.dark [class*='bg-indigo-100'],
+html.dark [class*='bg-cyan-50'],
+html.dark [class*='bg-cyan-100'] {
+  background-color: rgba(14, 165, 233, 0.15);
+}
+
+html.dark [class*='text-indigo-'],
+html.dark [class*='text-cyan-9'],
+html.dark [class*='text-cyan-8'],
+html.dark [class*='text-cyan-7'] {
+  color: #7dd3fc;
+}
+
+html.dark [class*='border-indigo-'] {
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+html.dark [class*='bg-emerald-50'],
+html.dark [class*='bg-emerald-100'] {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+html.dark [class*='text-emerald-'] {
+  color: #6ee7b7;
+}
+
+html.dark [class*='border-emerald-'] {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+html.dark [class*='bg-amber-50'],
+html.dark [class*='bg-amber-100'] {
+  background-color: rgba(245, 158, 11, 0.15);
+}
+
+html.dark [class*='text-amber-'] {
+  color: #fcd34d;
+}
+
+html.dark [class*='border-amber-'] {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+html.dark [class*='bg-red-50'],
+html.dark [class*='bg-rose-50'],
+html.dark [class*='bg-rose-100'] {
+  background-color: rgba(244, 63, 94, 0.15);
+}
+
+html.dark [class*='text-red-'],
+html.dark [class*='text-rose-7'],
+html.dark [class*='text-rose-8'],
+html.dark [class*='text-rose-9'] {
+  color: #fda4af;
+}
+
+html.dark [class*='border-red-'],
+html.dark [class*='border-rose-'] {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html.dark select:not(header select),
+html.dark textarea {
+  background-color: #090d16;
+  border-color: #2d3748;
+  color: #f8fafc;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
+}
+
+html.dark table thead tr {
+  border-color: #2d3748;
+}
+
+html.dark table tbody tr:hover {
+  background-color: rgba(30, 41, 59, 0.65);
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-indigo-50:hover {
+  background-color: #273549;
 }

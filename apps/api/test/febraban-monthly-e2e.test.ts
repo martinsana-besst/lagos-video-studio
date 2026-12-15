@@ -161,11 +161,13 @@ describe('Fluxo ponta a ponta FEBRABAN Mensal com renderização real Remotion +
       headers: { authorization: `Bearer ${analistaToken}` },
     });
     expect(exportRes.statusCode).toBe(201);
-    const exportedFilename = exportRes.json().exportRecord.exportedFilename;
+    const exportedFilename = exportRes.json().exportRecord.exportedFilename as string;
+    const driveFolderId = exportRes.json().exportRecord.driveFolderId as string;
+    expect(driveFolderId).toBe('1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5/FEBRABAN');
     const driveOutboxFile = path.join(
       tmpDir,
       'drive',
-      '1rYFSFPt4XuXilEwFgnQ_Rj764SGfy0fe',
+      ...driveFolderId.split('/'),
       exportedFilename,
     );
     expect(fs.existsSync(driveOutboxFile)).toBe(true);

@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { DAYS_OF_WEEK, type Periodicity } from '@lagos/shared';
 import { apiFetch, ApiError, withAuthQuery } from '@/lib/api';
+import { useLanguage } from '@/components/LanguageProvider';
+import { formatStatus } from '@/lib/i18n';
 
 interface Step1Props {
   projectId: string;
@@ -132,6 +134,7 @@ export function Step1DataUpload({
   onRefresh,
   onGoToScripts,
 }: Step1Props) {
+  const { lang } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheetConnections, setSheetConnections] = useState<
@@ -382,7 +385,7 @@ export function Step1DataUpload({
         </div>
       )}
 
-      {/* Alertas estruturais de planilha (RF-D01e) */}
+      {/* Alertas estruturais de planilha */}
       {sheetErrors.length > 0 && (
         <div className="bg-red-50 border border-red-300 rounded-2xl p-5 space-y-2">
           <div className="font-bold text-red-900 text-sm flex items-center gap-2">
@@ -404,7 +407,7 @@ export function Step1DataUpload({
           <div className="space-y-1">
             <div className="font-bold text-amber-900 text-sm flex items-center gap-2">
               <AlertTriangle className="w-4 h-4" />
-              Avisos de importação da planilha (RF-D01e):
+              {lang === 'en' ? 'Spreadsheet import notices:' : 'Avisos de importação da planilha:'}
             </div>
             <ul className="list-disc pl-5 text-xs text-amber-800 space-y-0.5">
               {unackedSheetWarnings.map((w, idx) => (
@@ -503,15 +506,15 @@ export function Step1DataUpload({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">
+                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-[#F8FAFC]">
                     {periodicity === 'WEEKLY'
-                      ? 'Compilação Semanal (7 dias: Segunda a Domingo)'
-                      : 'Fontes de Dados (Modo Flexível: PDF, Planilha ou Combinado)'}
+                      ? (lang === 'en' ? 'Weekly Compilation (7 days: Monday to Sunday)' : 'Compilação Semanal (7 dias: Segunda a Domingo)')
+                      : (lang === 'en' ? 'Data Sources (PDF, Spreadsheet, or Combined)' : 'Fontes de Dados (PDF, Planilha ou Combinado)')}
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                     {periodicity === 'WEEKLY'
-                      ? 'Aceita 7 PDFs diários (RF-D05) e/ou planilhas diárias (RF-D01g).'
-                      : 'Envie apenas Planilha (RF-D01b), apenas PDF (RF-D01), ou combine ambos (RF-D01f).'}
+                      ? (lang === 'en' ? 'Accepts 7 daily PDFs and/or daily spreadsheets.' : 'Envie 7 PDFs diários e/ou planilhas diárias.')
+                      : (lang === 'en' ? 'Upload a spreadsheet, a PDF, or combine both.' : 'Envie uma planilha, um PDF ou combine ambos.')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -720,7 +723,7 @@ export function Step1DataUpload({
                         [{imp.sourceType}] {imp.filenameOrUrl}
                         {imp.dayOfWeek ? ` · Dia ${imp.dayOfWeek}` : ''}
                       </span>
-                      <span className="font-semibold text-emerald-800">{imp.validationStatus}</span>
+                      <span className="font-semibold text-emerald-800 dark:text-emerald-300">{formatStatus(imp.validationStatus, lang)}</span>
                     </div>
                   ))}
                 </div>
@@ -733,7 +736,7 @@ export function Step1DataUpload({
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900 mb-1">
-              Checklist Integridade (RF-A01)
+              {lang === 'en' ? 'Integrity Checklist' : 'Checklist de Integridade'}
             </h2>
             <p className="text-xs text-slate-500 mb-4">
               Validação automática das fontes e completude do período.
@@ -799,12 +802,12 @@ export function Step1DataUpload({
         </div>
       </div>
 
-      {/* Comparação & Tendências (RF-A03, RF-A04) */}
+      {/* Comparação e Tendências */}
       {analytics && (analytics.comparisonsJson.length > 0 || analytics.trendsJson.length > 0) && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-          <div className="flex items-center gap-2 font-display font-bold text-lagos-navy">
+        <div className="bg-white dark:bg-[#111827] rounded-2xl border border-slate-200 dark:border-[#2D3748] p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2 font-display font-bold text-lagos-navy dark:text-[#F8FAFC]">
             <TrendingUp className="w-5 h-5 text-lagos-cyan" />
-            Comparação com Períodos Anteriores e Tendências (RF-A03 · RF-A04)
+            {lang === 'en' ? 'Period Comparison & Trends' : 'Comparação com Períodos Anteriores e Tendências'}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {analytics.comparisonsJson.map((c) => (
