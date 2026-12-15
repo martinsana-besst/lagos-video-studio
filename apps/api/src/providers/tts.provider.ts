@@ -1,3 +1,11 @@
+/**
+ * Provedor de síntese de voz (Text-to-Speech) em Português do Brasil da plataforma Lagos.
+ * Implementa cadeia resiliente de adapters:
+ * 1. `ElevenLabsTtsAdapter` (API oficial ElevenLabs com ajuste fino via FFmpeg `atempo`);
+ * 2. `EdgeNeuralPtBrTtsAdapter` (Microsoft Edge Neural TTS com vozes PT-BR);
+ * 3. `SystemSpeechPtBrTtsAdapter` (WinRT/SAPI no Windows ou espeak-ng/espeak no Linux);
+ * 4. `LocalWaveSynthesisTtsAdapter` (síntese PCM WAV local como último recurso offline/testes).
+ */
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -9,6 +17,9 @@ import type { WordTimestamp } from '@lagos/video-engine';
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Resultado da síntese de fala de uma cena, incluindo buffer de áudio, duração e timestamps por palavra.
+ */
 export interface SynthesizedSpeechResult {
   audioBuffer: Buffer;
   contentType: string;
@@ -19,6 +30,9 @@ export interface SynthesizedSpeechResult {
   providerName: 'elevenlabs' | 'edge-neural-ptbr' | 'system-speech-ptbr' | 'espeak-ptbr' | 'local-wav-fallback';
 }
 
+/**
+ * Contrato comum de provedor de síntese de voz (TTS) por cena de roteiro.
+ */
 export interface TtsProvider {
   synthesizeScene(params: {
     text: string;
@@ -39,10 +53,12 @@ export async function applyFfmpegAtempo(
   extension: 'mp3' | 'wav',
   speed: number,
 ): Promise<Buffer> {
+  // Limita o fator do filtro atempo ao intervalo seguro [0.5, 2.0] e ignora variações desprezíveis
   const factor = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0));
   if (Math.abs(factor - 1.0) < 0.01) {
     return audioBuffer;
   }
+  // Em testes Vitest sem FORCE_REAL_TTS, evita invocar FFmpeg externo
   if (process.env.VITEST === 'true' && process.env.FORCE_REAL_TTS !== 'true') {
     return audioBuffer;
   }
@@ -73,6 +89,9 @@ export async function applyFfmpegAtempo(
   }
 }
 
+/**
+ * Estima timestamps proporcionais por palavra ao longo da duração total do áudio sintetizado.
+ */
 function buildWordTimestamps(text: string, totalDurationSec: number): WordTimestamp[] {
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
@@ -160,6 +179,9 @@ export async function getAudioDurationInSeconds(
   }
 }
 
+/**
+ * Gera um buffer WAV PCM mono sintético com modulação de cadência para fallback offline/testes.
+ */
 function createPcmWavBuffer(durationSec: number, frequencyHz = 220): Buffer {
   const sampleRate = 22050;
   const numChannels = 1;
@@ -192,6 +214,9 @@ function createPcmWavBuffer(durationSec: number, frequencyHz = 220): Buffer {
   return buffer;
 }
 
+/**
+ * Determina o gênero preferencial da voz ('Female' ou 'Male') a partir do `voiceId` configurado.
+ */
 function resolvePreferredGender(voiceId: string): 'Female' | 'Male' {
   const match = ELEVENLABS_PTBR_VOICES.find((v) => v.voiceId === voiceId);
   if (match) {
@@ -200,7 +225,13 @@ function resolvePreferredGender(voiceId: string): 'Female' | 'Male' {
   return voiceId.startsWith('onw') || voiceId.startsWith('TX3') ? 'Male' : 'Female';
 }
 
+/**
+ * Adapter de último recurso que sintetiza um sinal WAV senoidal local sem depender de rede ou SO.
+ */
 export class LocalWaveSynthesisTtsAdapter implements TtsProvider {
+  /**
+   * Gera áudio WAV sintético proporcional à duração estimada e à velocidade solicitada.
+   */
   async synthesizeScene(params: {
     text: string;
     voiceId: string;
@@ -234,6 +265,9 @@ export class LocalWaveSynthesisTtsAdapter implements TtsProvider {
 export class SystemSpeechPtBrTtsAdapter implements TtsProvider {
   private readonly lastResortWave = new LocalWaveSynthesisTtsAdapter();
 
+  /**
+   * Invoca o sintetizador nativo WinRT do Windows (vozes OneCore PT-BR) via PowerShell.
+   */
   private async synthesizeWindowsWinRt(spokenText: string, gender: 'Female' | 'Male', outWavPath: string): Promise<void> {
     const script = [
       "$ErrorActionPreference = 'Stop'",
@@ -276,6 +310,9 @@ export class SystemSpeechPtBrTtsAdapter implements TtsProvider {
     );
   }
 
+  /**
+   * Invoca o sintetizador legado SAPI (`System.Speech`) no Windows caso o WinRT falhe.
+   */
   private async synthesizeWindowsSapi(spokenText: string, outWavPath: string): Promise<void> {
     const script = [
       "$ErrorActionPreference = 'Stop'",
@@ -309,6 +346,9 @@ export class SystemSpeechPtBrTtsAdapter implements TtsProvider {
     );
   }
 
+  /**
+   * Sintetiza a narração usando o motor nativo do sistema operacional com ajuste de velocidade via `atempo`.
+   */
   async synthesizeScene(params: {
     text: string;
     voiceId: string;
@@ -403,6 +443,9 @@ export class SystemSpeechPtBrTtsAdapter implements TtsProvider {
 export class EdgeNeuralPtBrTtsAdapter implements TtsProvider {
   private readonly osFallback = new SystemSpeechPtBrTtsAdapter();
 
+  /**
+   * Sintetiza áudio MP3 via Microsoft Edge Neural TTS aplicando prosódia de velocidade e pronúncia PT-BR.
+   */
   async synthesizeScene(params: {
     text: string;
     voiceId: string;
@@ -475,11 +518,19 @@ export class EdgeNeuralPtBrTtsAdapter implements TtsProvider {
   }
 }
 
+/**
+ * Adapter principal de narração utilizando a API ElevenLabs (`/with-timestamps`),
+ * com fallback automático para `EdgeNeuralPtBrTtsAdapter` e ajuste adicional via FFmpeg `atempo`
+ * quando a velocidade solicitada excede o limite nativo da API (1.2x).
+ */
 export class ElevenLabsTtsAdapter implements TtsProvider {
   private readonly fallback = new EdgeNeuralPtBrTtsAdapter();
 
   constructor(private readonly apiKey?: string) {}
 
+  /**
+   * Sintetiza a narração da cena pela API ElevenLabs ou delega ao fallback neural/SO quando indisponível.
+   */
   async synthesizeScene(params: {
     text: string;
     voiceId: string;
@@ -493,6 +544,7 @@ export class ElevenLabsTtsAdapter implements TtsProvider {
       return this.fallback.synthesizeScene(params);
     }
 
+    // ElevenLabs aceita velocidade entre 0.7x e 1.2x; velocidades maiores são compensadas pós-síntese com FFmpeg
     const speed = clampSpeechRate(params.speed);
     const elevenSpeed = Number(Math.min(1.2, Math.max(0.7, speed)).toFixed(2));
     const spokenText = applyPtBrPronunciation(params.text, params.glossary);

@@ -1,9 +1,15 @@
+/**
+ * Serviço de FinOps e rastreamento de custos da plataforma Lagos.
+ * Registra o consumo unitário por provedor (LLM, ElevenLabs, HeyGen e Renderização)
+ * no livro-razão do projeto e gera resumos financeiros consolidados.
+ */
 import { and, desc, eq } from 'drizzle-orm';
 import type { CostProvider } from '@lagos/shared';
 import type { DatabaseClient } from '../db/client.js';
 import { withProjectContext } from '../db/rls.js';
 import { costLedgerEntries } from '../db/schema.js';
 
+// Tabela de tarifas unitárias estimadas em USD por provedor e unidade de cobrança
 const UNIT_RATE_USD: Record<CostProvider, { rate: number; unitType: string }> = {
   AI_LLM: { rate: 0.0025, unitType: '1k_tokens' },
   ELEVENLABS: { rate: 0.00018, unitType: 'characters' },
@@ -11,6 +17,10 @@ const UNIT_RATE_USD: Record<CostProvider, { rate: number; unitType: string }> = 
   RENDERING: { rate: 0.002, unitType: 'seconds' },
 };
 
+/**
+ * Registra uma entrada de custo no livro-razão (cost_ledger_entries) do projeto,
+ * calculando o valor estimado em USD com base na tarifa unitária ou usando valor sobrescrito.
+ */
 export async function recordProjectCost(params: {
   db: DatabaseClient;
   projectId: string;
@@ -47,6 +57,10 @@ export async function recordProjectCost(params: {
   });
 }
 
+/**
+ * Consulta e agrega os custos registrados de um projeto (ou de uma produção específica),
+ * retornando o total geral em USD, os totais por provedor e o histórico de lançamentos.
+ */
 export async function getProjectCostSummary(params: {
   db: DatabaseClient;
   projectId: string;

@@ -1,3 +1,8 @@
+/**
+ * @file Cena de tendências e comparativo temporal (`TrendsComparisonScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Combina gráfico de barras empilhadas por período com destaque na semana foco e painel lateral
+ * contendo percentual de participação favorável, variações e direção das tendências (RF-A03 / RF-A04).
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -34,6 +39,7 @@ interface BarBucket {
   isCurrent?: boolean;
 }
 
+/** Rótulos e cores de destaque para cada direção de tendência calculada na análise. */
 const DIRECTION_BADGE: Record<TrendItem['direction'], { label: string; color: string }> = {
   UPWARD: { label: 'Tendência de Alta ↑', color: '#00E5FF' },
   DOWNWARD: { label: 'Tendência de Queda ↓', color: '#FF1E56' },
@@ -138,6 +144,7 @@ export const TrendsComparisonScene: React.FC<SceneProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', gap: 20, height: 295 }}>
             {buckets.map((b, idx) => {
+              // Crescimento vertical em mola das três fatias empilhadas (negativo, neutro, positivo)
               const barStart = stagger(idx, buckets.length, 0.05, 0.52);
               const barSpring = spring({
                 frame: Math.max(0, frame - barStart),

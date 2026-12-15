@@ -1,3 +1,8 @@
+/**
+ * @file Cena de encerramento institucional e ranking (`RankingClosingScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Centraliza o radar Lagos ao fundo, exibe o logotipo tipográfico com co-branding do cliente e,
+ * quando fornecidas pelo roteiro, apresenta pílulas comparativas de ranking.
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { DEFAULT_LAGOS_BRAND, type BrandKit, type ScriptScene, type VisualStyle } from '@lagos/shared';
@@ -32,6 +37,7 @@ export const RankingClosingScene: React.FC<SceneProps> = ({
   const palette = getStylePalette(visualStyle, brandKit);
   const { cue } = createSceneCueCalculator(sceneDurationInFrames, fps);
 
+  // Animação de entrada do bloco central e crescimento horizontal da barra magenta
   const logoSpring = spring({ frame: Math.max(0, frame - cue(0.05)), fps, config: { damping: 16, stiffness: 90 } });
   const barWidth = interpolate(frame, [cue(0.03), cue(0.28)], [0, 110], {
     extrapolateLeft: 'clamp',

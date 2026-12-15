@@ -1,9 +1,13 @@
 'use client';
+/**
+ * Linha do tempo cronológica de alterações, aprovações e exportações de uma produção.
+ */
 
 import { Clock, User } from 'lucide-react';
 import { formatActionType, formatRole } from '@/lib/i18n';
 import { useLanguage } from './LanguageProvider';
 
+/** Registro individual de evento na trilha de auditoria da produção. */
 export interface HistoryEntry {
   id: string;
   actionType: string;
@@ -14,6 +18,9 @@ export interface HistoryEntry {
   createdAt: string;
 }
 
+/**
+ * Lista os eventos auditados da produção com autor, papel, prompt utilizado (se houver) e horário.
+ */
 export function HistoryTimeline({ entries }: { entries: HistoryEntry[] }) {
   const { lang, t } = useLanguage();
 

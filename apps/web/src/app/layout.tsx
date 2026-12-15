@@ -1,3 +1,8 @@
+/**
+ * Layout raiz da aplicação Next.js (App Router).
+ * Injeta o script síncrono de inicialização do tema claro/escuro antes da hidratação
+ * e envolve as páginas com os provedores globais de tema e idioma.
+ */
 import type { Metadata } from 'next';
 import { LanguageProvider } from '@/components/LanguageProvider';
 import { ThemeProvider } from '@/components/ThemeProvider';
@@ -8,6 +13,7 @@ export const metadata: Metadata = {
   description: 'Plataforma central de geração de vídeos institucionais de relatórios - Lagos Data Intelligence',
 };
 
+// Script inline executado antes da renderização para evitar flash visual ao restaurar o modo escuro
 const themeInitScript = `
 (function() {
   try {
@@ -21,6 +27,9 @@ const themeInitScript = `
 })();
 `;
 
+/**
+ * Componente raiz que estrutura o documento HTML e fornece contexto de tema e idioma.
+ */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>

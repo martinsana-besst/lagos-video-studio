@@ -1,3 +1,14 @@
+/**
+ * Rotas de gestão de projetos/clientes, dashboard de produções recentes, configurações e membros.
+ *
+ * Regras de negócio e segurança:
+ * - Cadastro de novos projetos (`POST /api/projects`) restrito a Administrador Lagos (`canCreateProjects`),
+ *   com suporte completo via configuração sem alteração de código (RF-N04 / RNF-04).
+ * - Configurações e metadados (`PUT .../config`, `PATCH .../meta`, `POST .../members`) exigem `canConfigureProject`.
+ * - Aplica trava obrigatória de co-branding duplo (`assertDualBranding`) e bloqueia avatar cartoon/anime
+ *   em projetos de clientes externos (`!project.isInternal`, RF-P06a).
+ * - Isolamento multi-tenant via RLS (`withProjectContext`) e filtro de `CLIENTE_VIEW` no dashboard recente.
+ */
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -30,6 +41,9 @@ import { buildRequireAuth } from '../middleware/auth.js';
 import { buildRequireProjectAccess } from '../middleware/project-access.js';
 import { recordHistory } from '../services/history.service.js';
 
+/**
+ * Registra as rotas de projetos, dashboard de produções recentes, configurações de identidade/voz/regras e membros.
+ */
 export function registerProjectRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -200,6 +214,7 @@ export function registerProjectRoutes(
       coBrandingEnforced: true as const,
     };
 
+    // Trava obrigatória de co-branding duplo (cliente + Lagos)
     assertDualBranding(brandKit);
 
     let templateStyles = data.allowedStyles;
@@ -277,6 +292,7 @@ export function registerProjectRoutes(
     return reply.status(201).send({ project: createdProject });
   });
 
+  // Consulta os detalhes, papel do usuário e configurações do projeto (isolamento RLS)
   app.get(
     '/api/projects/:projectId',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -296,6 +312,7 @@ export function registerProjectRoutes(
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão: apenas Administrador do Projeto ou Admin Lagos alteram metadados
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_PROJECT_META',
@@ -345,6 +362,7 @@ export function registerProjectRoutes(
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão: apenas Administrador do Projeto ou Admin Lagos alteram configurações
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_PROJECT_CONFIG',
@@ -358,8 +376,10 @@ export function registerProjectRoutes(
       }
 
       const data = parsed.data;
+      // Trava obrigatória de co-branding duplo
       assertDualBranding(data.brandKit);
 
+      // Trava obrigatória: avatar cartoon/anime é exclusivo de projetos internos da Lagos (RF-P06a)
       if (data.allowInternalCartoonAvatar && !project.isInternal) {
         return reply.status(403).send({
           code: 'INTERNAL_AVATAR_FORBIDDEN_FOR_CLIENT',
@@ -446,6 +466,7 @@ export function registerProjectRoutes(
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão: gerenciamento de membros exige perfil configurador do projeto
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_MEMBERS_MANAGE',

@@ -1,3 +1,9 @@
+/**
+ * Fábrica principal da aplicação Fastify do backend da plataforma Lagos.
+ * Configura plugins HTTP (CORS, cookies e multipart), tratamento global de erros,
+ * instanciação dos adapters de infraestrutura (Storage, PDF, IA, TTS, Renderer, Drive, Sheets e HeyGen)
+ * e registro de todas as rotas da API.
+ */
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
@@ -40,6 +46,9 @@ import { registerStudioRoutes } from './routes/studio.routes.js';
 import { registerSystemRoutes } from './routes/system.routes.js';
 import { RenderQueueService } from './services/render-queue.service.js';
 
+/**
+ * Dependências opcionais injetáveis na construção da aplicação (útil para testes e mocks).
+ */
 export interface AppDependencies {
   storage?: StorageProvider;
   pdf?: PdfProvider;
@@ -52,6 +61,9 @@ export interface AppDependencies {
   connectorFetcher?: ConnectorHttpFetcher;
 }
 
+/**
+ * Instância montada da aplicação Fastify acompanhada dos serviços e adapters principais.
+ */
 export interface BuiltApp {
   app: FastifyInstance;
   renderQueue: RenderQueueService;
@@ -60,6 +72,9 @@ export interface BuiltApp {
   sheets: GoogleSheetsProvider;
 }
 
+/**
+ * Constrói e configura a instância Fastify da API Lagos com todas as rotas e providers.
+ */
 export async function buildApp(
   db: DatabaseClient,
   config: AppConfig,
@@ -67,17 +82,20 @@ export async function buildApp(
 ): Promise<BuiltApp> {
   const app = Fastify({ logger: false });
 
+  // Registra CORS permitindo o frontend configurado e origens locais de desenvolvimento
   await app.register(cors, {
     origin: Array.from(new Set([config.webOrigin, 'http://localhost:3000', 'http://127.0.0.1:3000'])),
     credentials: true,
   });
   await app.register(cookie);
+  // Habilita upload multipart com limite de 50 MB por arquivo
   await app.register(multipart, {
     limits: {
       fileSize: 50 * 1024 * 1024,
     },
   });
 
+  // Padroniza respostas de erro de domínio e falhas inesperadas do servidor
   app.setErrorHandler((err, _request, reply) => {
     if (err instanceof DomainRuleError) {
       return reply.status(err.statusCode).send({ code: err.code, message: err.message });
@@ -89,6 +107,7 @@ export async function buildApp(
     });
   });
 
+  // Resolve o adapter de armazenamento (S3 remoto ou fallback compatível em disco local)
   const storage: StorageProvider =
     overrides.storage ??
     (config.s3Endpoint && config.s3AccessKeyId && config.s3SecretAccessKey
@@ -101,6 +120,7 @@ export async function buildApp(
         )
       : new LocalS3CompatibleAdapter(config.localS3Dir, config.storageSigningSecret));
 
+  // Instancia os providers de PDF, IA generativa, síntese de voz (TTS) e renderização de vídeo
   const pdf: PdfProvider = overrides.pdf ?? new UnpdfProvider();
   const ai: AiProvider =
     overrides.ai ??
@@ -114,6 +134,7 @@ export async function buildApp(
     });
   const tts: TtsProvider =
     overrides.tts ?? new ElevenLabsTtsAdapter(config.elevenLabsApiKey);
+  // Em ambiente Netlify ou modo simulador, evita renderização pesada via Chromium/FFmpeg
   const useSimulatorRenderer =
     process.env.NETLIFY === 'true' || process.env.RENDER_MODE === 'simulator';
   const renderer: VideoRendererProvider =
@@ -121,6 +142,7 @@ export async function buildApp(
     (useSimulatorRenderer
       ? new SimulatorVideoRendererProvider()
       : new RemotionFfmpegRendererProvider(config.chromeExecutablePath));
+  // Inicializa integrações externas (Google Drive, Google Sheets e HeyGen) e fila de renderização
   const drive: DriveProvider =
     overrides.drive ??
     new GoogleDriveRestAdapter(config.googleServiceAccountJson, config.localDriveOutboxDir);
@@ -131,8 +153,10 @@ export async function buildApp(
 
   const renderQueue = new RenderQueueService(db, storage, tts, renderer, heygen);
 
+  // Endpoint público de verificação de saúde do serviço
   app.get('/api/health', async () => ({ ok: true, service: '@lagos/api' }));
 
+  // Registra os grupos de rotas de autenticação, sistema, projetos, produção e exportação
   registerAuthRoutes(app, db, config.jwtSecret);
   registerSystemRoutes(app, db, config.jwtSecret);
   registerLibraryRoutes(app, db, config.jwtSecret);

@@ -1,21 +1,41 @@
+/**
+ * Provedor de extração de texto por página e geração de PDFs de demonstração da plataforma Lagos.
+ * Utiliza `unpdf` para extrair o conteúdo textual página a página garantindo rastreabilidade
+ * e `pdf-lib` para gerar relatórios de exemplo (mensal FEBRABAN e diário).
+ */
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { extractText, getDocumentProxy } from 'unpdf';
 
+/**
+ * Representa o texto normalizado extraído de uma página específica de um PDF.
+ */
 export interface ExtractedPdfPage {
   pageNumber: number;
   text: string;
 }
 
+/**
+ * Resultado completo da extração de páginas de um arquivo PDF.
+ */
 export interface PdfExtractionResult {
   pageCount: number;
   pages: ExtractedPdfPage[];
 }
 
+/**
+ * Contrato de provedor para extração estruturada de texto a partir de buffers PDF.
+ */
 export interface PdfProvider {
   extractPages(pdfBuffer: Buffer): Promise<PdfExtractionResult>;
 }
 
+/**
+ * Implementação de `PdfProvider` baseada em `unpdf` com normalização de espaços por página.
+ */
 export class UnpdfProvider implements PdfProvider {
+  /**
+   * Extrai o texto de cada página do PDF preservando a numeração original (base 1).
+   */
   async extractPages(pdfBuffer: Buffer): Promise<PdfExtractionResult> {
     const uint8 = new Uint8Array(pdfBuffer);
     const pdf = await getDocumentProxy(uint8);
@@ -121,6 +141,9 @@ export async function generateSampleFebrabanMonthlyPdf(): Promise<Buffer> {
   return Buffer.from(bytes);
 }
 
+/**
+ * Gera um PDF diário sintético parametrizado para testes de consolidação semanal e demonstrações.
+ */
 export async function generateSampleDailyPdf(params: {
   clientName: string;
   dayOfWeek: number;

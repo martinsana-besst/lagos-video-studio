@@ -1,3 +1,8 @@
+/**
+ * @file Camada fixa de co-branding duplo do Estúdio de Vídeos Automatizados Lagos.
+ * Renderiza obrigatoriamente a marca Lagos ao lado da identidade visual do cliente no topo e
+ * a citação de fonte com assinatura institucional no rodapé de todas as cenas (RF-P08 / RF-A05).
+ */
 import React from 'react';
 import { DEFAULT_LAGOS_BRAND, type BrandKit, type VisualStyle } from '@lagos/shared';
 import { getStylePalette } from '../types.js';
@@ -14,8 +19,8 @@ interface DualBrandOverlayProps {
 }
 
 /**
- * RF-P08: Identidade visual do cliente + Lagos obrigatoria em toda saida,
- * sem propriedade ou toggle para desativacao.
+ * RF-P08: Identidade visual do cliente + Lagos obrigatória em toda saída,
+ * sem propriedade ou toggle para desativação.
  */
 export const DualBrandOverlay: React.FC<DualBrandOverlayProps> = ({
   clientName,
@@ -43,7 +48,7 @@ export const DualBrandOverlay: React.FC<DualBrandOverlayProps> = ({
         fontFamily: `${brandKit.bodyFont}, Inter, system-ui, sans-serif`,
       }}
     >
-      {/* Top Dual-Brand Bar */}
+      {/* Barra Superior de Co-branding (Marca Dupla) */}
       <div
         style={{
           display: 'flex',
@@ -52,7 +57,7 @@ export const DualBrandOverlay: React.FC<DualBrandOverlayProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          {/* Lagos Brand Pill */}
+          {/* Selo da Marca Lagos */}
           <div
             style={{
               backgroundColor: '#FFFFFF',
@@ -89,7 +94,7 @@ export const DualBrandOverlay: React.FC<DualBrandOverlayProps> = ({
             }}
           />
 
-          {/* Client Brand Pill */}
+          {/* Selo da Marca do Cliente */}
           <div
             style={{
               backgroundColor: palette.isLight ? brandKit.primaryColor : 'rgba(255,255,255,0.12)',

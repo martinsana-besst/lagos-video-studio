@@ -1,3 +1,8 @@
+/**
+ * @file Schemas de validação Zod e tipos inferidos para contratos de API do Estúdio de Vídeos Automatizados Lagos.
+ * Valida payloads de autenticação, BrandKit (com trava de co-branding), projetos, produções,
+ * planilhas, roteiros de cenas, controle de `speechRate`, renderização, aprovação final e séries semanais.
+ */
 import { z } from 'zod';
 import {
   ASPECT_RATIOS,
@@ -18,16 +23,22 @@ import {
   VISUAL_STYLES,
 } from './constants.js';
 
+/** Schema de credenciais para autenticação na API. */
 export const LoginSchema = z.object({
   email: z.string().email('E-mail inválido'),
   password: z.string().min(4, 'Senha obrigatória'),
 });
 
+/** Schema de atualização das configurações globais da pasta de exportação no Google Drive. */
 export const SystemSettingsUpdateSchema = z.object({
   driveExportFolderId: z.string().min(3, 'ID da pasta no Drive obrigatório'),
   driveExportFolderName: z.string().min(2).max(120).default('Pasta Única Lagos - Vídeos Gerados'),
 });
 
+/**
+ * Schema do kit de identidade visual do cliente.
+ * Mantém `coBrandingEnforced: z.literal(true)` para impedir desativação da marca dupla (RF-P08).
+ */
 export const BrandKitSchema = z.object({
   clientLogoText: z.string().min(2).max(60),
   primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
@@ -39,8 +50,10 @@ export const BrandKitSchema = z.object({
   footerText: z.string().min(2).max(140),
   coBrandingEnforced: z.literal(true).default(true),
 });
+/** Tipo TypeScript inferido a partir de `BrandKitSchema`. */
 export type BrandKit = z.infer<typeof BrandKitSchema>;
 
+/** Schema de configuração de voz, glossário de pronúncia e ducking automático de trilha. */
 export const VoiceConfigSchema = z.object({
   voiceId: z.string().min(3),
   voiceName: z.string().min(2),
@@ -51,8 +64,10 @@ export const VoiceConfigSchema = z.object({
   glossary: z.array(z.string().min(1)).default([]),
   autoDucking: z.boolean().default(true),
 });
+/** Tipo TypeScript inferido a partir de `VoiceConfigSchema`. */
 export type VoiceConfig = z.infer<typeof VoiceConfigSchema>;
 
+/** Schema de regra de validação de integridade dos dados de entrada antes do roteiro. */
 export const ValidationRuleConfigSchema = z.object({
   code: z.enum([
     'REQUIRED_PERIOD',
@@ -71,8 +86,10 @@ export const ValidationRuleConfigSchema = z.object({
   severity: z.enum(['BLOCKING', 'WARNING']).default('BLOCKING'),
   minCount: z.number().int().positive().optional(),
 });
+/** Tipo TypeScript inferido a partir de `ValidationRuleConfigSchema`. */
 export type ValidationRuleConfig = z.infer<typeof ValidationRuleConfigSchema>;
 
+/** Schema de criação de projeto no estúdio. */
 export const CreateProjectSchema = z.object({
   slug: z
     .string()
@@ -98,6 +115,7 @@ export const CreateProjectSchema = z.object({
   pendingFields: z.array(z.string().min(1)).default([]),
 });
 
+/** Schema de atualização parcial dos metadados cadastrais de um projeto. */
 export const UpdateProjectMetaSchema = z.object({
   name: z.string().min(2).max(100).optional(),
   clientName: z.string().min(2).max(100).optional(),
@@ -108,6 +126,7 @@ export const UpdateProjectMetaSchema = z.object({
   pendingFields: z.array(z.string().min(1)).optional(),
 });
 
+/** Schema de atualização completa da configuração operacional, voz, avatar e regras de um projeto. */
 export const ProjectConfigUpdateSchema = z.object({
   brandKit: BrandKitSchema,
   enabledPeriodicities: z.array(z.enum(PERIODICITIES)).min(1),
@@ -131,11 +150,13 @@ export const ProjectConfigUpdateSchema = z.object({
   templateId: z.string().uuid().nullable().optional(),
 });
 
+/** Schema para atribuição de papel a um membro dentro de um projeto. */
 export const AssignMemberSchema = z.object({
   userId: z.string().uuid(),
   role: z.enum(PROJECT_ROLES),
 });
 
+/** Schema de abertura de uma nova produção (vídeo ou peça) vinculada a um período. */
 export const CreateProductionSchema = z.object({
   title: z.string().min(3).max(140),
   periodicity: z.enum(PERIODICITIES).default('MONTHLY'),
@@ -146,12 +167,14 @@ export const CreateProductionSchema = z.object({
   selectedStyle: z.enum(VISUAL_STYLES).optional(),
 });
 
+/** Schema do corpo de requisição para geração de roteiro, incluindo confirmações de alerta. */
 export const GenerateScriptBodySchema = z.object({
   confirmIncomplete: z.boolean().optional(),
   justification: z.string().max(500).optional(),
   acknowledgeSpreadsheetWarnings: z.boolean().optional(),
 });
 
+/** Schema para vincular 1 a 3 produções mensais como fontes de um consolidado trimestral. */
 export const LinkQuarterlySourcesSchema = z.object({
   sources: z
     .array(
@@ -165,6 +188,7 @@ export const LinkQuarterlySourcesSchema = z.object({
     .max(3),
 });
 
+/** Schema de mapeamento de colunas e política de fórmulas para ingestão de planilhas. */
 export const SpreadsheetMappingSchema = z.object({
   inputMode: z.enum(INPUT_MODES).default('FLEXIBLE'),
   sheetName: z.string().min(1).default('Indicadores'),
@@ -181,25 +205,30 @@ export const SpreadsheetMappingSchema = z.object({
     .enum(['USE_CALCULATED_WITH_WARNING', 'REJECT_FORMULAS'])
     .default('USE_CALCULATED_WITH_WARNING'),
 });
+/** Tipo TypeScript inferido a partir de `SpreadsheetMappingSchema`. */
 export type SpreadsheetMapping = z.infer<typeof SpreadsheetMappingSchema>;
 
+/** Schema de criação de conexão persistente com uma planilha do Google Sheets. */
 export const SheetConnectionCreateSchema = z.object({
   spreadsheetIdOrUrl: z.string().min(5),
   label: z.string().min(2).max(120),
   tabName: z.string().min(1).max(80).default('Indicadores'),
 });
 
+/** Schema de importação sob demanda a partir de uma conexão salva ou URL do Google Sheets. */
 export const ImportGoogleSheetSchema = z.object({
   connectionId: z.string().uuid().optional(),
   spreadsheetUrl: z.string().min(3).optional(),
   dayOfWeek: z.number().int().min(1).max(7).optional(),
 });
 
+/** Schema para solicitar ajustes no roteiro via instrução em linguagem natural (prompt). */
 export const PromptEditSchema = z.object({
   prompt: z.string().min(4, 'Descreva a alteração desejada no prompt').max(1200),
   targetSceneNumber: z.number().int().min(1).max(20).optional(),
 });
 
+/** Schema de enfileiramento de renderização (voz, estilo, avatar e velocidade `speechRate`). */
 export const EnqueueRenderSchema = z.object({
   voiceId: z.string().min(3),
   visualStyle: z.enum(VISUAL_STYLES),
@@ -214,6 +243,7 @@ export const EnqueueRenderSchema = z.object({
   speechRate: z.number().min(0.75).max(1.5).optional(),
 });
 
+/** Schema de entrega de um ativo exportado para a pasta do cliente no Google Drive. */
 export const DeliverToClientSchema = z.object({
   exportRecordId: z.string().uuid().optional(),
   targetClientFolderId: z.string().min(3).max(120).optional(),
@@ -221,6 +251,7 @@ export const DeliverToClientSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+/** Schema para cadastro de um BrandKit reutilizável na biblioteca da plataforma. */
 export const BrandKitLibraryCreateSchema = z.object({
   name: z.string().min(2).max(100),
   description: z.string().max(240).default(''),
@@ -228,6 +259,7 @@ export const BrandKitLibraryCreateSchema = z.object({
   brandKit: BrandKitSchema,
 });
 
+/** Schema para cadastro de template visual de cenas na biblioteca do estúdio. */
 export const TemplateLibraryCreateSchema = z.object({
   name: z.string().min(2).max(100),
   description: z.string().max(240).default(''),
@@ -238,6 +270,7 @@ export const TemplateLibraryCreateSchema = z.object({
   sceneStructure: z.array(z.record(z.unknown())).default([]),
 });
 
+/** Schema de criação de conector externo de dados (REST JSON ou URL CSV). */
 export const DataConnectorCreateSchema = z.object({
   name: z.string().min(2).max(100),
   connectorType: z.enum(['REST_JSON', 'CSV_URL']).default('REST_JSON'),
@@ -252,6 +285,7 @@ export const DataConnectorCreateSchema = z.object({
   cronExpression: z.string().max(60).optional(),
 });
 
+/** Schema de criação de agendamento recorrente de produções via expressão cron. */
 export const ScheduleCreateSchema = z.object({
   name: z.string().min(2).max(120),
   periodicity: z.enum(PERIODICITIES),
@@ -262,6 +296,7 @@ export const ScheduleCreateSchema = z.object({
   status: z.enum(SCHEDULE_STATUSES).default('ACTIVE'),
 });
 
+/** Schema de criação de lote (batch) com até 20 itens de produção simultâneos. */
 export const BatchCreateSchema = z.object({
   name: z.string().min(2).max(120),
   items: z
@@ -279,6 +314,7 @@ export const BatchCreateSchema = z.object({
     .max(20),
 });
 
+/** Schema de aprovação humana final (RF-V04), exigindo checklist completo de áudio, dados e marca. */
 export const ApproveFinalVideoSchema = z.object({
   renderJobId: z.string().uuid(),
   checklist: z.object({
@@ -295,6 +331,7 @@ export const ApproveFinalVideoSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+/** Referência a indicador numérica travada na fonte (PDF/planilha) para rastreabilidade em cena. */
 export const LockedIndicatorRefSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -303,8 +340,10 @@ export const LockedIndicatorRefSchema = z.object({
   sourcePage: z.number().int().positive(),
   sourceCitationLabel: z.string().optional(),
 });
+/** Tipo TypeScript inferido a partir de `LockedIndicatorRefSchema`. */
 export type LockedIndicatorRef = z.infer<typeof LockedIndicatorRefSchema>;
 
+/** Schema completo de uma cena de roteiro renderizável pelo motor Remotion. */
 export const ScriptSceneSchema = z.object({
   sceneNumber: z.number().int().positive(),
   sceneType: z.enum(SCENE_TYPES),
@@ -318,8 +357,10 @@ export const ScriptSceneSchema = z.object({
   lockedIndicators: z.array(LockedIndicatorRefSchema).default([]),
   visualData: z.record(z.unknown()).default({}),
 });
+/** Tipo TypeScript inferido a partir de `ScriptSceneSchema`. */
 export type ScriptScene = z.infer<typeof ScriptSceneSchema>;
 
+/** Schema de criação administrativa de usuário na plataforma. */
 export const CreateUserSchema = z.object({
   name: z.string().min(2).max(100),
   email: z.string().email(),
@@ -327,23 +368,27 @@ export const CreateUserSchema = z.object({
   globalRole: z.enum(GLOBAL_ROLES).default('USER'),
 });
 
+/** Schema de salvamento de edição manual de cenas do roteiro (Versão RIC). */
 export const ManualScriptEditSchema = z.object({
   scenes: z.array(ScriptSceneSchema).min(1).max(20),
   changeSummary: z.string().min(3).max(240).optional(),
   speechRate: z.number().min(0.75).max(1.5).optional(),
 });
 
+/** Schema de atualização da velocidade de locução global e por cena (`speechRate`). */
 export const UpdateSpeechRateSchema = z.object({
   speechRate: z.number().min(0.75).max(1.5),
   sceneRates: z.record(z.string(), z.number().min(0.75).max(1.5).nullable()).optional(),
 });
 
+/** Schema de disparo da geração do pacote de roteiros de uma série semanal (5 vídeos). */
 export const GenerateSeriesPackageSchema = z.object({
   seriesTitle: z.string().min(3).max(140).optional(),
   confirmIncomplete: z.boolean().optional(),
   justification: z.string().max(500).optional(),
 });
 
+/** Schema de renderização em lote dos vídeos de um pacote de série semanal. */
 export const RenderSeriesPackageSchema = z.object({
   voiceId: z.string().min(3),
   visualStyle: z.enum(VISUAL_STYLES),
@@ -358,6 +403,7 @@ export const RenderSeriesPackageSchema = z.object({
   speechRate: z.number().min(0.75).max(1.5).optional(),
 });
 
+/** Schema de aprovação humana em lote para todos os vídeos de uma série semanal. */
 export const BatchApproveSeriesSchema = z.object({
   checklist: ApproveFinalVideoSchema.shape.checklist,
   notes: z.string().max(500).optional(),

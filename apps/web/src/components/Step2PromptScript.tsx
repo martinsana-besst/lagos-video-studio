@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Passo 2 (parte 1): Edição livre de cenas, assistente de IA por prompt, prévia Remotion
+ * em tempo real, controle de velocidade de narração (global e por cena), comparação de versões
+ * e aprovação do roteiro para renderização.
+ */
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -83,6 +88,9 @@ interface Step2Props {
   onGoToVoice?: () => void;
 }
 
+/**
+ * Editor interativo de roteiro em cenas com preview ao vivo e amostra de voz natural PT-BR.
+ */
 export function Step2PromptScript({
   projectId,
   productionId,
@@ -120,6 +128,7 @@ export function Step2PromptScript({
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Refs para controlar interrupção imediata e taxa de reprodução da amostra de áudio em curso
   const audioStopRef = useRef(false);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioBaseRateRef = useRef<number>(1.0);
@@ -127,11 +136,13 @@ export function Step2PromptScript({
   const displayedScript =
     scripts.find((s) => s.id === selectedVersionId) ?? activeScript;
 
+  // Sincroniza a velocidade global exibida quando a produção é recarregada do servidor
   useEffect(() => {
     setSpeechRate(clampSpeechRate(initialSpeechRate));
     setHasUnsavedSpeed(false);
   }, [initialSpeechRate]);
 
+  // Clona as cenas da versão selecionada para edição local sem mutar o histórico salvo
   useEffect(() => {
     if (displayedScript) {
       setDraftScenes(displayedScript.scenesJson.map((s) => ({ ...s })));
@@ -141,6 +152,7 @@ export function Step2PromptScript({
     }
   }, [displayedScript?.id, displayedScript?.versionNumber]);
 
+  // Ajusta em tempo real a velocidade do áudio em reprodução preservando o timbre da voz
   useEffect(() => {
     const audio = activeAudioRef.current;
     if (!audio) return;
@@ -152,6 +164,7 @@ export function Step2PromptScript({
     audio.playbackRate = relativeRate;
   }, [speechRate, draftScenes, speakingSceneNum]);
 
+  /** Busca sugestões contextuais de prompts geradas pela API com base nos dados do cliente. */
   async function loadPromptSuggestions() {
     setLoadingSuggestions(true);
     try {
@@ -166,6 +179,7 @@ export function Step2PromptScript({
     }
   }
 
+  /** Interrompe imediatamente a pré-escuta sequencial das cenas e limpa o estado ativo. */
   function stopPreviewNarration() {
     audioStopRef.current = true;
     if (activeAudioRef.current) {
@@ -175,6 +189,7 @@ export function Step2PromptScript({
     setSpeakingSceneNum(null);
   }
 
+  // Carrega sugestões de prompt ao abrir a produção e interrompe o áudio ao desmontar
   useEffect(() => {
     void loadPromptSuggestions();
     return () => {
@@ -183,6 +198,7 @@ export function Step2PromptScript({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, productionId]);
 
+  /** Reproduz sequencialmente a narração natural PT-BR das cenas respeitando a velocidade configurada. */
   async function playNaturalVoiceScenes(scenesToSpeak: ScriptScene[]) {
     if (scenesToSpeak.length === 0) return;
     stopPreviewNarration();
@@ -241,6 +257,7 @@ export function Step2PromptScript({
     activeAudioRef.current = null;
   }
 
+  /** Salva as edições manuais das cenas (textos, ordem, tipo, duração e velocidade) como nova versão. */
   async function handleSaveDirectEdits() {
     if (draftScenes.length === 0) return;
     setBusy(true);
@@ -283,6 +300,7 @@ export function Step2PromptScript({
     }
   }
 
+  /** Persiste a velocidade global e as velocidades individuais por cena para a renderização final. */
   async function handleApplySpeechRate() {
     setBusy(true);
     setError(null);
@@ -322,6 +340,7 @@ export function Step2PromptScript({
     }
   }
 
+  /** Limpa o roteiro atual permitindo gerar um novo conjunto de cenas a partir dos dados validados. */
   async function handleClearScript() {
     setBusy(true);
     setError(null);
@@ -346,6 +365,7 @@ export function Step2PromptScript({
     }
   }
 
+  /** Desdobra a produção atual em um pacote modular de 5 vídeos e navega para o painel da série. */
   async function handleGenerateSeriesPackage() {
     setBusy(true);
     setError(null);
@@ -367,6 +387,7 @@ export function Step2PromptScript({
     }
   }
 
+  /** Envia uma instrução em linguagem natural para a IA ajustar o roteiro completo ou uma cena. */
   async function executePromptInstruction(instruction: string, sceneNum?: string) {
     if (!instruction.trim()) return;
     setBusy(true);
@@ -402,6 +423,7 @@ export function Step2PromptScript({
     await executePromptInstruction(prompt);
   }
 
+  /** Aprova o roteiro vigente (salvando pendências manuais antes, se houver) para liberar a renderização. */
   async function handleApproveScript() {
     if (hasUnsavedEdits) {
       await handleSaveDirectEdits();
@@ -436,6 +458,7 @@ export function Step2PromptScript({
     );
   }
 
+  // Recalcula a duração efetiva de cada cena considerando a velocidade de fala aplicada
   const previewScenes = draftScenes.length > 0 ? draftScenes : displayedScript.scenesJson;
   const scaledPreviewScenes = previewScenes.map((s) => ({
     ...s,

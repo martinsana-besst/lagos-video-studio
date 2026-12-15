@@ -1,3 +1,11 @@
+/**
+ * Rotas de apuração e consulta de custos operacionais por projeto e visão global (RF-O04 / RNF-07).
+ *
+ * Regras de negócio e segurança:
+ * - `GET /api/projects/:projectId/costs`: acessível a membros autorizados do projeto (`requireProjectAccess`),
+ *   consolidando custos de IA (LLM), TTS (ElevenLabs), avatar (HeyGen) e renderização.
+ * - `GET /api/costs/overview`: consolidado financeiro multi-projeto restrito exclusivamente a administradores globais (`isGlobalAdmin`).
+ */
 import type { FastifyInstance } from 'fastify';
 import { isGlobalAdmin } from '@lagos/shared';
 import type { DatabaseClient } from '../db/client.js';
@@ -6,6 +14,9 @@ import { buildRequireAuth } from '../middleware/auth.js';
 import { buildRequireProjectAccess } from '../middleware/project-access.js';
 import { getProjectCostSummary } from '../services/cost-tracker.service.js';
 
+/**
+ * Registra as rotas de consulta de custos por projeto e o consolidado financeiro global.
+ */
 export function registerCostRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -14,7 +25,7 @@ export function registerCostRoutes(
   const requireAuth = buildRequireAuth(jwtSecret);
   const requireProjectAccess = buildRequireProjectAccess(db);
 
-  // RF-O04 / RNF-07: Painel de custos por projeto (IA, ElevenLabs, HeyGen, Renderização)
+  // RF-O04 / RNF-07: Painel de custos por projeto (IA, ElevenLabs, HeyGen, Renderização), com filtro opcional por productionId
   app.get(
     '/api/projects/:projectId/costs',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -30,8 +41,9 @@ export function registerCostRoutes(
     },
   );
 
-  // Visão consolidada Admin Lagos de todos os projetos
+  // Visão consolidada Admin Lagos de todos os projetos (restrita a administradores globais)
   app.get('/api/costs/overview', { preHandler: requireAuth }, async (request, reply) => {
+    // Validação de perfil: bloqueia usuários sem perfil global administrativo
     if (!isGlobalAdmin(request.authUser!)) {
       return reply.status(403).send({
         code: 'FORBIDDEN_COST_OVERVIEW',

@@ -1,6 +1,14 @@
+/**
+ * Serviço de validação geral de regras de negócio e integridade da plataforma Lagos.
+ * Avalia integridade estrutural de planilhas, consistência numérica (soma de sentimento 100%,
+ * hierarquia de alertas, mídia offline), separação de bases, rastreabilidade e completude.
+ */
 import type { Periodicity, ValidationRuleConfig } from '@lagos/shared';
 import type { extractedIndicators } from '../db/schema.js';
 
+/**
+ * Resultado individual da execução de uma regra de validação configurada no projeto.
+ */
 export interface ValidationCheckResult {
   ruleCode: string;
   label: string;
@@ -8,6 +16,9 @@ export interface ValidationCheckResult {
   detail: string;
 }
 
+/**
+ * Resumo de completude das entregas parciais esperadas (ex.: 7 dias na semanal, 3 meses na trimestral).
+ */
 export interface CompletenessSummary {
   isComplete: boolean;
   expectedCount: number;
@@ -18,6 +29,10 @@ export interface CompletenessSummary {
   missingMonthSlots: number[];
 }
 
+/**
+ * Executa todas as regras de validação habilitadas no projeto sobre os indicadores consolidados,
+ * considerando também erros/avisos de planilhas e o resumo de completude do período.
+ */
 export function runProjectValidationRules(params: {
   rules: ValidationRuleConfig[];
   referencePeriod: string;

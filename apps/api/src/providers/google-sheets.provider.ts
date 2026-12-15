@@ -1,6 +1,14 @@
+/**
+ * Adapter de leitura de planilhas do Google Sheets para o backend da plataforma Lagos.
+ * Suporta autenticação via Service Account (JWT RS256) na API Google Sheets v4
+ * e fixtures locais pré-registradas para desenvolvimento offline e suíte de testes.
+ */
 import { importPKCS8, SignJWT } from 'jose';
 import type { ParsedCell, ParsedSheetRow, ParsedWorkbook } from './spreadsheet.provider.js';
 
+/**
+ * Contrato de provedor para busca e parsing de planilhas do Google Sheets.
+ */
 export interface GoogleSheetsProvider {
   fetchSpreadsheet(params: {
     spreadsheetId: string;
@@ -15,6 +23,9 @@ interface ServiceAccountJson {
   token_uri?: string;
 }
 
+/**
+ * Implementação REST do `GoogleSheetsProvider` com suporte a fixtures locais e API v4 oficial.
+ */
 export class GoogleSheetsRestAdapter implements GoogleSheetsProvider {
   private readonly localFixtures = new Map<string, ParsedWorkbook>();
 
@@ -67,6 +78,9 @@ export class GoogleSheetsRestAdapter implements GoogleSheetsProvider {
     });
   }
 
+  /**
+   * Constrói uma linha estruturada (`ParsedCell`) a partir de cabeçalhos e valores textuais de fixture.
+   */
   private buildSimpleRow(headers: string[], values: string[]): Record<string, ParsedCell> {
     const out: Record<string, ParsedCell> = {};
     headers.forEach((h, idx) => {
@@ -86,10 +100,16 @@ export class GoogleSheetsRestAdapter implements GoogleSheetsProvider {
     return out;
   }
 
+  /**
+   * Registra uma planilha simulada em memória para uso local ou em testes automatizados.
+   */
   registerLocalFixture(spreadsheetId: string, workbook: ParsedWorkbook): void {
     this.localFixtures.set(spreadsheetId, workbook);
   }
 
+  /**
+   * Obtém token OAuth2 somente leitura para a API do Google Sheets usando JWT RS256.
+   */
   private async getAccessToken(sa: ServiceAccountJson): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     const privateKey = await importPKCS8(sa.private_key, 'RS256');
@@ -118,10 +138,14 @@ export class GoogleSheetsRestAdapter implements GoogleSheetsProvider {
     return json.access_token;
   }
 
+  /**
+   * Busca os dados de uma planilha pelo `spreadsheetId` (priorizando fixtures locais antes da API REST).
+   */
   async fetchSpreadsheet(params: {
     spreadsheetId: string;
     tabName?: string;
   }): Promise<ParsedWorkbook> {
+    // Retorna fixture local imediatamente quando registrada para o ID informado
     const fixture = this.localFixtures.get(params.spreadsheetId);
     if (fixture) {
       return fixture;
@@ -136,6 +160,7 @@ export class GoogleSheetsRestAdapter implements GoogleSheetsProvider {
     const sa = JSON.parse(this.serviceAccountRawJson) as ServiceAccountJson;
     const token = await this.getAccessToken(sa);
     const rangeParam = params.tabName ? `&ranges=${encodeURIComponent(params.tabName)}` : '';
+    // Solicita gridData completo para inspecionar valores formatados e eventuais fórmulas
     const res = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${params.spreadsheetId}?includeGridData=true${rangeParam}`,
       {

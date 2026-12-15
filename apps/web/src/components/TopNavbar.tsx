@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Barra de navegação superior e rodapé de segurança do Estúdio Lagos.
+ * Controla navegação principal, troca rápida de perfil de equipe, alternância de idioma (PT/EN)
+ * e alternância de tema claro/escuro.
+ */
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -9,6 +14,7 @@ import { formatRole } from '@/lib/i18n';
 import { useLanguage } from './LanguageProvider';
 import { useTheme } from './ThemeProvider';
 
+/** Dados básicos do usuário autenticado exibidos no cabeçalho. */
 export interface CurrentUser {
   userId: string;
   name: string;
@@ -38,17 +44,22 @@ interface TopNavbarProps {
   projectRoleLabel?: string;
 }
 
+/**
+ * Barra de navegação principal exibida no topo das páginas autenticadas.
+ */
 export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: TopNavbarProps) {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { lang, setLang, t } = useLanguage();
   const [switching, setSwitching] = useState(false);
 
+  /** Encerra a sessão na API e redireciona para a tela de login. */
   async function handleLogout() {
     await apiFetch('/api/auth/logout', { method: 'POST' });
     router.push('/login');
   }
 
+  /** Realiza troca rápida de perfil de usuário (útil para validação de papéis e permissões). */
   async function handleSwitchProfile(email: string) {
     if (!email || switching) return;
     setSwitching(true);
@@ -57,12 +68,14 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
         method: 'POST',
         body: JSON.stringify({ email, password: 'Senha@123' }),
       });
+      // Recarrega na raiz para limpar estados em memória do workspace anterior
       window.location.href = '/';
     } catch {
       setSwitching(false);
     }
   }
 
+  // Prioriza o papel específico do projeto quando informado; caso contrário usa o papel global
   const humanRole = formatRole(projectRoleLabel || user?.globalRole || 'ANALISTA', lang);
 
   return (
@@ -213,6 +226,9 @@ export function TopNavbar({ user, activeTab = 'contextos', projectRoleLabel }: T
   );
 }
 
+/**
+ * Rodapé institucional reforçando o isolamento de dados por cliente.
+ */
 export function SecurityFooter() {
   const { t } = useLanguage();
   return (

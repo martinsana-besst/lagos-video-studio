@@ -1,3 +1,8 @@
+/**
+ * Serviço de consolidação de fontes de dados e analytics da plataforma Lagos.
+ * Reúne documentos PDF, planilhas importadas e produções mensais vinculadas (trimestral)
+ * para extrair indicadores, rodar regras de validação e computar comparativos e tendências.
+ */
 import { asc, eq } from 'drizzle-orm';
 import { DAYS_OF_WEEK, type Periodicity } from '@lagos/shared';
 import type { DbTransaction } from '../db/rls.js';
@@ -16,6 +21,9 @@ import { mapIndicatorLabelToKey } from './spreadsheet-validation.service.js';
 import { computeComparisonsAndTrends } from './trends.service.js';
 import { runProjectValidationRules, type CompletenessSummary } from './validation.service.js';
 
+/**
+ * Estrutura de retorno da reconstrução completa do estado analítico de uma produção.
+ */
 export interface RebuildProductionStateResult {
   indicators: Array<typeof extractedIndicators.$inferSelect>;
   validation: typeof validationRuns.$inferSelect;
@@ -23,6 +31,9 @@ export interface RebuildProductionStateResult {
   mergedSegments: PdfSegment[];
 }
 
+/**
+ * Constrói o resumo padrão de completude esperado de acordo com a periodicidade da produção.
+ */
 function buildDefaultCompleteness(periodicity: Periodicity): CompletenessSummary {
   if (periodicity === 'WEEKLY') {
     return {
@@ -103,7 +114,7 @@ export async function rebuildProductionSourcesAndAnalytics(
 
   const periodicity = production.periodicity as Periodicity;
 
-  // Clear previous active indicators to recompute cleanly from active sources
+  // Remove indicadores ativos anteriores para recalcular a consolidação do zero com base nas fontes vigentes
   await tx
     .delete(extractedIndicators)
     .where(eq(extractedIndicators.productionId, params.productionId));
@@ -116,7 +127,7 @@ export async function rebuildProductionSourcesAndAnalytics(
   type IndicatorInsertRow = typeof extractedIndicators.$inferInsert;
   const candidateRows: IndicatorInsertRow[] = [];
 
-  // Helper: convert spreadsheet import rows into indicator candidates
+  // Auxiliar que converte linhas validadas de planilha em registros candidatos de indicadores
   const collectSheetIndicators = (
     imp: typeof spreadsheetImports.$inferSelect,
   ): IndicatorInsertRow[] => {
@@ -143,6 +154,7 @@ export async function rebuildProductionSourcesAndAnalytics(
   };
 
   if (periodicity === 'QUARTERLY') {
+    // Consolidação trimestral: agrega métricas de até 3 produções mensais vinculadas usando média ponderada por menções
     const presentSlots = new Set<number>();
     const presentLabels: string[] = [];
 
@@ -327,6 +339,7 @@ export async function rebuildProductionSourcesAndAnalytics(
       }
     }
   } else if (periodicity === 'WEEKLY') {
+    // Consolidação semanal: combina PDFs e planilhas diárias (segunda a domingo) por dia da semana
     const presentDays = new Set<number>();
     const daySummaries: Array<{
       day: number;
@@ -340,7 +353,7 @@ export async function rebuildProductionSourcesAndAnalytics(
       offline: number;
     }> = [];
 
-    // 1) Process daily PDFs (RF-D05)
+    // 1) Processa PDFs diários (RF-D05)
     for (const doc of docs) {
       const dayNum = doc.dayOfWeek ?? 1;
       presentDays.add(dayNum);
@@ -373,7 +386,7 @@ export async function rebuildProductionSourcesAndAnalytics(
       });
     }
 
-    // 2) Process daily spreadsheets (RF-D01g) — supports either 1 file per day or rows with Date column
+    // 2) Processa planilhas diárias (RF-D01g) — aceita 1 arquivo por dia ou linhas com coluna de data
     const validImports = sheetImports.filter((s) => s.validationStatus !== 'INVALID_BLOCKED');
     for (const imp of validImports) {
       const groupedByDay = new Map<number, typeof imp.extractedRowsJson>();
@@ -626,7 +639,7 @@ export async function rebuildProductionSourcesAndAnalytics(
       ? await tx.insert(extractedIndicators).values(candidateRows).returning()
       : [];
 
-  // Aggregate spreadsheet errors/warnings across imports for this production
+  // Agrega erros bloqueantes e avisos não reconhecidos das planilhas vinculadas à produção
   const spreadsheetErrors = sheetImports
     .filter((s) => s.validationStatus === 'INVALID_BLOCKED')
     .flatMap((s) => s.issuesJson.filter((i) => i.severity === 'ERROR'));
@@ -663,7 +676,7 @@ export async function rebuildProductionSourcesAndAnalytics(
     intraPeriodSeries,
   });
 
-  // Upsert production_analytics
+  // Atualiza (upsert) o registro consolidado em production_analytics removendo o anterior
   await tx
     .delete(productionAnalytics)
     .where(eq(productionAnalytics.productionId, params.productionId));

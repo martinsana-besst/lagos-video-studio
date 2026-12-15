@@ -1,3 +1,12 @@
+/**
+ * Rotas de ciclo de vida das produções dentro de um projeto.
+ *
+ * Regras de negócio e segurança:
+ * - Todos os endpoints exigem autenticação (`requireAuth`) e acesso ao projeto (`requireProjectAccess`), com isolamento RLS (`withProjectContext`).
+ * - Perfil `CLIENTE_VIEW` (`isClientViewOnly`) só visualiza produções nos status `FINAL_APPROVED` ou `EXPORTED`.
+ * - Criação e ingestão exigem `canEditProduction` e respeitam travas de configuração do projeto (`SETUP_PENDING`, periodicidades, formatos e estilos permitidos).
+ * - Exclusão exige `canDeleteProduction`, limpa objetos no Storage e preserva registro permanente de auditoria no histórico do projeto.
+ */
 import { createHash } from 'node:crypto';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -38,6 +47,9 @@ import type { StorageProvider } from '../providers/storage.provider.js';
 import { rebuildProductionSourcesAndAnalytics } from '../services/consolidation.service.js';
 import { recordHistory } from '../services/history.service.js';
 
+/**
+ * Registra as rotas de gerenciamento de produções, ingestão de PDFs, consolidação trimestral, histórico e exclusão.
+ */
 export function registerProductionRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -51,6 +63,7 @@ export function registerProductionRoutes(
   const requireAuth = buildRequireAuth(jwtSecret);
   const requireProjectAccess = buildRequireProjectAccess(db);
 
+  // Lista produções do projeto com isolamento RLS; perfil Cliente visualiza apenas produções aprovadas ou exportadas
   app.get(
     '/api/projects/:projectId/productions',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -67,12 +80,14 @@ export function registerProductionRoutes(
     },
   );
 
+  // Cria nova produção validando permissão de edição, status do projeto e regras de periodicidade/formato/estilo
   app.post(
     '/api/projects/:projectId/productions',
     { preHandler: [requireAuth, requireProjectAccess] },
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão: perfil somente leitura não pode criar produções
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_CREATE_PRODUCTION',
@@ -171,6 +186,7 @@ export function registerProductionRoutes(
     },
   );
 
+  // Consulta detalhes completos da produção (documentos, planilhas, indicadores, roteiros, renders, aprovações e histórico)
   app.get(
     '/api/projects/:projectId/productions/:productionId',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -186,6 +202,7 @@ export function registerProductionRoutes(
           .where(eq(productions.id, productionId))
           .limit(1);
         if (!production) return null;
+        // Trava de visibilidade: perfil Cliente não acessa produções em rascunho ou revisão interna
         if (
           isClientViewOnly(user, projectRole) &&
           production.status !== 'FINAL_APPROVED' &&
@@ -294,6 +311,7 @@ export function registerProductionRoutes(
     },
   );
 
+  // Função auxiliar interna para extrair texto do PDF, persistir no Storage, segmentar via IA e recalcular validação/analytics
   async function ingestPdfBuffer(params: {
     projectId: string;
     projectName: string;
@@ -428,6 +446,7 @@ export function registerProductionRoutes(
       const { productionId } = request.params as { productionId: string };
       const query = request.query as { dayOfWeek?: string; documentDate?: string };
 
+      // Validação de permissão: exige perfil com capacidade de edição para envio de PDFs
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_UPLOAD', message: 'Sem permissão para enviar PDFs.' });
       }
@@ -479,6 +498,7 @@ export function registerProductionRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para carga do PDF demonstrativo
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_UPLOAD', message: 'Sem permissão para carregar PDF.' });
       }
@@ -516,6 +536,7 @@ export function registerProductionRoutes(
       const days =
         Array.isArray(body.days) && body.days.length > 0 ? body.days : [1, 2, 3, 4, 5, 6, 7];
 
+      // Validação de permissão para carga dos PDFs semanais demonstrativos
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_UPLOAD', message: 'Sem permissão.' });
       }
@@ -571,6 +592,7 @@ export function registerProductionRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para consolidação trimestral
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN', message: 'Sem permissão para consolidar trimestre.' });
       }

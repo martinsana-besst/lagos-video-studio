@@ -1,5 +1,13 @@
+/**
+ * Serviço de comparação (diff) entre versões de roteiro da plataforma Lagos.
+ * Identifica cenas adicionadas, removidas, modificadas ou inalteradas e calcula
+ * a variação total de duração entre duas versões consecutivas ou arbitrárias.
+ */
 import type { ScriptScene } from '@lagos/shared';
 
+/**
+ * Detalhamento das diferenças encontradas em uma cena específica entre duas versões.
+ */
 export interface SceneDiffItem {
   sceneNumber: number;
   status: 'UNCHANGED' | 'MODIFIED' | 'ADDED' | 'REMOVED';
@@ -14,6 +22,9 @@ export interface SceneDiffItem {
   durationDeltaSec: number;
 }
 
+/**
+ * Resultado agregado da comparação entre duas versões de roteiro.
+ */
 export interface VersionComparisonResult {
   fromVersionNumber: number;
   toVersionNumber: number;

@@ -1,3 +1,9 @@
+/**
+ * Provedor de renderização de vídeo do backend da plataforma Lagos.
+ * Implementa `RemotionFfmpegRendererProvider` (empacotamento Remotion, renderização de quadros,
+ * codificação H.264 e mixagem de narração com trilha corporativa e auto-ducking via FFmpeg)
+ * e `SimulatorVideoRendererProvider` para ambientes serverless/simulação sem Chromium/FFmpeg.
+ */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +14,9 @@ import { REPO_ROOT } from '../config.js';
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Parâmetros necessários para renderizar uma produção em vídeo MP4.
+ */
 export interface RenderVideoParams {
   compositionProps: VideoCompositionProps;
   sceneAudioBuffers: Array<{
@@ -20,6 +29,9 @@ export interface RenderVideoParams {
   onProgress?: (pct: number, stageMessage: string) => Promise<void>;
 }
 
+/**
+ * Resultado binário e metadados técnicos do vídeo MP4 renderizado.
+ */
 export interface RenderedVideoResult {
   mp4Buffer: Buffer;
   durationSec: number;
@@ -27,11 +39,21 @@ export interface RenderedVideoResult {
   fps: number;
 }
 
+/**
+ * Contrato comum para motores de renderização de vídeo (real via Remotion/FFmpeg ou simulador).
+ */
 export interface VideoRendererProvider {
   renderMonthlyVideo(params: RenderVideoParams): Promise<RenderedVideoResult>;
 }
 
+/**
+ * Renderizador simulado leve utilizado no Netlify ou quando `RENDER_MODE=simulator`,
+ * gerando um contêiner MP4 mínimo válido com metadados de co-branding sem acionar Chromium.
+ */
 export class SimulatorVideoRendererProvider implements VideoRendererProvider {
+  /**
+   * Simula o progresso e retorna um buffer MP4 mínimo contendo metadados da composição.
+   */
   async renderMonthlyVideo(params: RenderVideoParams): Promise<RenderedVideoResult> {
     await params.onProgress?.(35, 'Simulador Netlify: empacotando composição co-branded');
     const dims = getAspectDimensions(params.compositionProps.aspectRatio);
@@ -74,11 +96,19 @@ export class SimulatorVideoRendererProvider implements VideoRendererProvider {
   }
 }
 
+/**
+ * Renderizador oficial baseado em Remotion + `ffmpeg-static`.
+ * Renderiza a composição visual co-branded e realiza a mixagem final de áudio por cena
+ * com suporte a trilha sonora harmônica e auto-ducking (`sidechaincompress`).
+ */
 export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
   private bundleServeUrlPromise: Promise<string> | null = null;
 
   constructor(private readonly chromeExecutablePath: string | null) {}
 
+  /**
+   * Realiza e memoriza o bundle Webpack do pacote `@lagos/video-engine` para reutilização entre jobs.
+   */
   private async getServeUrl(): Promise<string> {
     if (!this.bundleServeUrlPromise) {
       const { bundle } = await import('@remotion/bundler');
@@ -93,6 +123,9 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
     return this.bundleServeUrlPromise;
   }
 
+  /**
+   * Resolve e valida o caminho do binário `ffmpeg-static` instalado no ambiente.
+   */
   private async getFfmpegPath(): Promise<string> {
     const mod = await import('ffmpeg-static');
     const bin = (mod.default ?? mod) as unknown as string | null;
@@ -102,6 +135,9 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
     return bin;
   }
 
+  /**
+   * Retorna o caminho do executável Chrome/Chromium configurado caso exista em disco.
+   */
   private resolveBrowserExecutable(): string | undefined {
     if (this.chromeExecutablePath && fs.existsSync(this.chromeExecutablePath)) {
       return this.chromeExecutablePath;
@@ -109,6 +145,10 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
     return undefined;
   }
 
+  /**
+   * Renderiza os quadros JPEG via `renderFrames` do Remotion e codifica o vídeo silencioso
+   * usando `ffmpeg-static` (evita falhas do compositor embutido no Windows).
+   */
   private async renderSilentVideoWithFramesAndFfmpegStatic(args: {
     tmpDir: string;
     ffmpegPath: string;
@@ -190,6 +230,10 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
     ]);
   }
 
+  /**
+   * Executa o pipeline completo de renderização: bundle Remotion, vídeo silencioso,
+   * alinhamento de áudios por cena, síntese de trilha de fundo e mixagem final com FFmpeg.
+   */
   async renderMonthlyVideo(params: RenderVideoParams): Promise<RenderedVideoResult> {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lagos-render-'));
     const ffmpegPath = await this.getFfmpegPath();
@@ -202,7 +246,7 @@ export class RemotionFfmpegRendererProvider implements VideoRendererProvider {
       const browserExecutable = this.resolveBrowserExecutable();
       const inputProps = {
         ...params.compositionProps,
-        // Audio is mixed cleanly with FFmpeg after frame rendering to support auto-ducking reliably
+        // O áudio é mixado separadamente com FFmpeg após a renderização dos quadros para garantir auto-ducking confiável
         sceneAudios: (params.compositionProps.sceneAudios ?? []).map((a) => ({
           ...a,
           audioUrl: undefined,

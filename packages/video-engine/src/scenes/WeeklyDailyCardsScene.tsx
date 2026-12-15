@@ -1,3 +1,8 @@
+/**
+ * @file Cena de desempenho diário semanal (`WeeklyDailyCardsScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Exibe os 7 cards diários (segunda a domingo) com entrada escalonada, destaque em magenta para
+ * dias negativos e resumo inferior apontando o pico e o menor desempenho da semana.
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -20,6 +25,7 @@ interface DailyCardItem {
   note?: string;
 }
 
+/** Série diária padrão usada como fallback quando `visualData.dailyCards` não é fornecido. */
 const DEFAULT_DAILY_CARDS: DailyCardItem[] = [
   { day: 'seg', valueText: '+142', numericValue: 142, note: 'Estável' },
   { day: 'ter', valueText: '+186', numericValue: 186, note: 'Alta' },
@@ -104,6 +110,7 @@ export const WeeklyDailyCardsScene: React.FC<SceneProps> = ({
       {/* 7 cards lado a lado */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 16 }}>
         {cards.map((card, idx) => {
+          // Entrada escalonada (stagger) dos 7 cards diários ao longo dos primeiros 65% da narração
           const cardStart = stagger(idx, cards.length, 0.05, 0.65);
           const cardSpring = spring({
             frame: Math.max(0, frame - cardStart),

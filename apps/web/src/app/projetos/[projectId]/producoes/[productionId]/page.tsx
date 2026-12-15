@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Estúdio completo da produção organizado em 4 passos guiados:
+ * 1. Dados (PDF / Planilha), 2. Roteiro & Voz, 3. Pré-visualização & Aprovação, 4. Exportação Drive.
+ * Também exibe custos isolados, histórico auditado e exclusão da produção.
+ */
 
 import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -197,6 +202,9 @@ interface ProductionDetailPayload {
   history: HistoryEntry[];
 }
 
+/**
+ * Workspace principal de edição, renderização, revisão e entrega de uma produção individual.
+ */
 export default function ProductionWorkspacePage({
   params,
 }: {
@@ -221,6 +229,7 @@ export default function ProductionWorkspacePage({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Recarrega sessão, dados do cliente, pasta global do Drive e estado completo da produção. */
   const refresh = useCallback(async () => {
     try {
       const [me, projRes, sysRes, prodRes] = await Promise.all([
@@ -259,6 +268,7 @@ export default function ProductionWorkspacePage({
     void refresh();
   }, [refresh]);
 
+  // Regras de permissão derivadas do papel global e do papel específico neste workspace
   const isGlobalAdmin = user?.globalRole === 'ADMIN_LAGOS';
   const canEdit = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'ANALISTA';
   const canApprove = isGlobalAdmin || role === 'PROJECT_ADMIN' || role === 'APROVADOR';
@@ -277,6 +287,7 @@ export default function ProductionWorkspacePage({
     { num: 4, label: t.step4Label },
   ];
 
+  // Verifica se existe aprovação humana final válida para o render e versão de roteiro atuais
   const activeScript = detail?.scripts[0] ?? null;
   const activeRenderJob = detail?.renderJobs[0] ?? null;
   const finalApproval =

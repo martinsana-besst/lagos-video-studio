@@ -1,3 +1,15 @@
+/**
+ * Rotas de geração, edição, ajuste de velocidade (`speechRate`), comparação e aprovação de roteiros.
+ *
+ * Regras de negócio e travas obrigatórias:
+ * - Geração e edição (`generate-script`, `prompt-edit`, `manual-edit`, `speech-rate`, `DELETE /scripts`) exigem `canEditProduction`.
+ * - Aprovação humana do roteiro (`approve-script`) é obrigatória antes da renderização (RF-V03) e restrita a `canApproveScript`.
+ * - Bloqueia geração quando há planilhas com erros estruturais (`INVALID_BLOCKED`), avisos não confirmados,
+ *   validação pendente ou período semanal/trimestral incompleto sem justificativa/política permissiva.
+ * - Edição manual preserva indicadores travados (`lockedIndicators`) e citações de origem (`sourceCitation`).
+ * - Controle de velocidade (`speechRate`) limitado estritamente via `clampSpeechRate` (0.75x a 1.50x).
+ * - Todo acesso e persistência de produção/roteiro ocorre sob isolamento RLS (`withProjectContext`).
+ */
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -30,6 +42,9 @@ import { recordProjectCost } from '../services/cost-tracker.service.js';
 import { recordHistory } from '../services/history.service.js';
 import { compareScriptVersions } from '../services/version-diff.service.js';
 
+/**
+ * Registra as rotas de geração, sugestões de prompt, edição, ajuste de velocidade, comparação e aprovação de roteiros.
+ */
 export function registerScriptRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -48,6 +63,7 @@ export function registerScriptRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão: exige perfil com capacidade de edição para gerar roteiro
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_GENERATE_SCRIPT', message: 'Sem permissão para gerar roteiro.' });
       }
@@ -407,6 +423,7 @@ export function registerScriptRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão: apenas editores podem aplicar edição por prompt
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_PROMPT_EDIT', message: 'Sem permissão para editar roteiro.' });
       }
@@ -526,6 +543,7 @@ export function registerScriptRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão: apenas editores podem editar cenas manualmente
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_MANUAL_EDIT', message: 'Sem permissão para editar cenas do roteiro.' });
       }
@@ -552,6 +570,7 @@ export function registerScriptRoutes(
           .limit(1);
         if (!currentScript) return { error: 'SCRIPT_NOT_FOUND' as const };
 
+        // Preserva indicadores travados e citações de fonte originais ao reordenar/editar cenas
         const normalizedScenes = parsed.data.scenes.map((scene, idx) => {
           const orig =
             currentScript.scenesJson.find((s) => s.sceneNumber === scene.sceneNumber) ??
@@ -644,6 +663,7 @@ export function registerScriptRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para ajuste da velocidade de narração
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_SPEECH_RATE',
@@ -660,6 +680,7 @@ export function registerScriptRoutes(
         });
       }
 
+      // Trava de segurança de faixa permitida para velocidade de fala (0.75x .. 1.50x)
       const rate = clampSpeechRate(parsed.data.speechRate);
       const sceneRates = parsed.data.sceneRates ?? {};
 
@@ -794,6 +815,7 @@ export function registerScriptRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão: apenas Aprovador ou Administrador do Projeto podem aprovar o roteiro
       if (!canApproveScript(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_APPROVE_SCRIPT',
@@ -869,6 +891,7 @@ export function registerScriptRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para limpar o histórico de roteiros da produção
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_CLEAR_SCRIPT',

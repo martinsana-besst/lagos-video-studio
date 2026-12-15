@@ -1,10 +1,21 @@
+/**
+ * Carregador centralizado de configurações e variáveis de ambiente do backend da plataforma Lagos.
+ * Lê o arquivo `.env` na raiz do monorepo (quando presente) e resolve valores padrão
+ * para banco de dados, segurança JWT/Storage, integrações de IA, TTS, HeyGen, Google e Chromium.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/**
+ * Caminho absoluto da raiz do monorepo Lagos Video Studio.
+ */
 export const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 
+/**
+ * Estrutura tipada de configuração utilizada por toda a API Lagos.
+ */
 export interface AppConfig {
   port: number;
   webOrigin: string;
@@ -32,9 +43,14 @@ export interface AppConfig {
   chromeExecutablePath: string | null;
 }
 
+/**
+ * Carrega variáveis de ambiente do arquivo `.env` da raiz (sem sobrescrever variáveis já definidas)
+ * e retorna o objeto `AppConfig` consolidado com eventuais sobrescritas.
+ */
 export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const envPath = path.join(REPO_ROOT, '.env');
   if (fs.existsSync(envPath)) {
+    // Faz o parsing manual do .env para suportar execução direta sem dependências extras
     const raw = fs.readFileSync(envPath, 'utf8');
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim();
@@ -55,6 +71,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     }
   }
 
+  // Determina o executável padrão do Chrome/Chromium conforme o sistema operacional
   const defaultChrome =
     process.env.CHROME_EXECUTABLE_PATH ||
     (process.platform === 'win32'

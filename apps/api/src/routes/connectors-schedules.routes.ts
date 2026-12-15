@@ -1,3 +1,13 @@
+/**
+ * Rotas de conectores de dados externos, agendamentos periódicos e produção em lote por projeto.
+ *
+ * Regras de negócio e segurança:
+ * - Todos os endpoints exigem autenticação (`requireAuth`) e acesso ao projeto (`requireProjectAccess`).
+ * - Isolamento multi-tenant garantido via RLS (`withProjectContext`).
+ * - Conectores armazenam apenas referência à variável de ambiente de autenticação (`authEnvVar`), sem segredos no banco (RF-D02/RF-D03).
+ * - Criação de conectores e agendamentos restrita a Administrador do Projeto ou Admin Lagos (`canConfigureProject`).
+ * - Sincronização, disparo manual de agendamentos e criação de lotes exigem permissão de edição (`canEditProduction`).
+ */
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -26,6 +36,9 @@ import {
   triggerScheduleExecution,
 } from '../services/scheduler-batch.service.js';
 
+/**
+ * Registra as rotas de conectores de API, agendamentos recorrentes e lotes de produção do projeto.
+ */
 export function registerConnectorScheduleRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -35,7 +48,7 @@ export function registerConnectorScheduleRoutes(
   const requireAuth = buildRequireAuth(jwtSecret);
   const requireProjectAccess = buildRequireProjectAccess(db);
 
-  // RF-D02 / RF-D03: Conectores de API por projeto (sem segredos no banco)
+  // RF-D02 / RF-D03: Lista conectores de API configurados no projeto (isolamento RLS, sem segredos no banco)
   app.get(
     '/api/projects/:projectId/connectors',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -48,12 +61,14 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
+  // RF-D02 / RF-D03: Cadastra conector de API externo (restrito a Administrador do Projeto ou Admin Lagos)
   app.post(
     '/api/projects/:projectId/connectors',
     { preHandler: [requireAuth, requireProjectAccess] },
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão por perfil: apenas quem configura o projeto pode cadastrar conectores
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_CONNECTOR_CREATE',
@@ -99,6 +114,7 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
+  // Sincroniza dados de um conector externo para o projeto ou produção específica
   app.post(
     '/api/projects/:projectId/connectors/:connectorId/sync',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -108,6 +124,7 @@ export function registerConnectorScheduleRoutes(
       const { connectorId } = request.params as { connectorId: string };
       const body = (request.body || {}) as { productionId?: string };
 
+      // Validação de permissão: exige perfil com capacidade de edição na produção
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_CONNECTOR_SYNC',
@@ -135,7 +152,7 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
-  // Agendamentos por periodicidade
+  // Lista agendamentos por periodicidade do projeto (com isolamento RLS)
   app.get(
     '/api/projects/:projectId/schedules',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -148,12 +165,14 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
+  // Cria um agendamento periódico de produção (restrito a Administrador do Projeto ou Admin Lagos)
   app.post(
     '/api/projects/:projectId/schedules',
     { preHandler: [requireAuth, requireProjectAccess] },
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão por perfil: criação de agendamentos exige configuração de projeto
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_SCHEDULE_CREATE',
@@ -189,6 +208,7 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
+  // Dispara manualmente a execução de um agendamento existente
   app.post(
     '/api/projects/:projectId/schedules/:scheduleId/trigger',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -196,6 +216,7 @@ export function registerConnectorScheduleRoutes(
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
       const { scheduleId } = request.params as { scheduleId: string };
+      // Validação de permissão: apenas perfis editores podem disparar execução
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_SCHEDULE_TRIGGER',
@@ -214,7 +235,7 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
-  // Produção em lote
+  // Lista lotes de produção em massa do projeto (isolamento RLS)
   app.get(
     '/api/projects/:projectId/batches',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -227,12 +248,14 @@ export function registerConnectorScheduleRoutes(
     },
   );
 
+  // Cria e inicia o processamento de uma produção em lote (exige permissão de edição)
   app.post(
     '/api/projects/:projectId/batches',
     { preHandler: [requireAuth, requireProjectAccess] },
     async (request, reply) => {
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
+      // Validação de permissão: perfil somente leitura não pode criar lotes
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_BATCH_CREATE',

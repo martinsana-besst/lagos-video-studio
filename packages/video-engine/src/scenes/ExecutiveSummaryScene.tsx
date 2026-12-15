@@ -1,3 +1,8 @@
+/**
+ * @file Cena de resumo executivo (`ExecutiveSummaryScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Renderiza até 6 cartões de KPIs consolidados a partir dos indicadores travados na fonte (`lockedIndicators`)
+ * com animação spring escalonada, contadores progressivos e citação de página/origem.
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -106,6 +111,7 @@ export const ExecutiveSummaryScene: React.FC<SceneProps> = ({
         }}
       >
         {kpiItems.map((item, idx) => {
+          // Calcula o frame de entrada e a duração do contador proporcionalmente à narração
           const itemCueFrame = stagger(idx, kpiItems.length, 0.04, 0.58);
           const countFrames = Math.max(18, Math.min(34, Math.round(narrationFrames * 0.18)));
           const itemSpring = spring({

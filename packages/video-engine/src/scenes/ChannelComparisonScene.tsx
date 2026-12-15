@@ -1,3 +1,8 @@
+/**
+ * @file Cena Remotion de comparativo de canais (`ChannelComparisonScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Apresenta barras verticais animadas em cascata comparando mídia online, offline e períodos anteriores,
+ * acompanhadas por destaque numérico em ciano da predominância digital.
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -27,6 +32,7 @@ export const ChannelComparisonScene: React.FC<SceneProps> = ({
   const { fps } = useVideoConfig();
   const palette = getStylePalette(visualStyle, brandKit);
   const { cue, stagger } = createSceneCueCalculator(sceneDurationInFrames, fps);
+  // Fade de entrada nos 12 primeiros frames e cálculo dos cue points da cena
   const fade = interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' });
 
   const onlinePct = Number(scene.visualData?.onlinePct ?? 68);
@@ -103,6 +109,7 @@ export const ChannelComparisonScene: React.FC<SceneProps> = ({
           }}
         >
           {customSeries.map((bar, idx) => {
+            // Cada barra inicia sua animação spring em cascata conforme o stagger dos cue points
             const barStart = stagger(idx, customSeries.length, 0.05, 0.52);
             const barSpring = spring({
               frame: Math.max(0, frame - barStart),

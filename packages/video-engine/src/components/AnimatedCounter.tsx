@@ -1,3 +1,8 @@
+/**
+ * @file Componente Remotion de contador numérico animado no Estúdio de Vídeos Automatizados Lagos.
+ * Interpreta números formatados em PT-BR (milhares com ponto, decimais com vírgula, sinais e sufixos)
+ * e anima a contagem progressiva frame a frame com curva de desaceleração cúbica.
+ */
 import React from 'react';
 import { Easing, interpolate, useCurrentFrame } from 'remotion';
 
@@ -20,8 +25,10 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
 }) => {
   const frame = useCurrentFrame();
 
+  // Extrai sinal opcional, parte numérica e sufixo textual (ex.: "%", " mi", " pts")
   const match = valueText.trim().match(/^([+-]?)\s*([\d.,]+)(.*)$/);
   if (!match) {
+    // Valores puramente textuais entram com fade simples
     const fade = interpolate(frame, [delayFrames, delayFrames + 12], [0, 1], {
       extrapolateLeft: 'clamp',
       extrapolateRight: 'clamp',
@@ -43,9 +50,11 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
     return <span style={style}>{valueText}</span>;
   }
 
+  // Converte separadores PT-BR para formato numérico JS preservando casas decimais originais
   const decimalMatch = normalizedNumberStr.split('.')[1];
   const decimalPlaces = decimalMatch ? decimalMatch.length : 0;
 
+  // Progresso frame a frame de 0 até 1 com easing cúbico suave
   const progress = interpolate(
     frame,
     [delayFrames, delayFrames + durationFrames],

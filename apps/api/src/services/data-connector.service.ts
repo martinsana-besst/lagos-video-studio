@@ -1,3 +1,8 @@
+/**
+ * Serviço de conectores de dados externos da plataforma Lagos.
+ * Gerencia a busca HTTP (JSON ou CSV) em APIs e bases externas configuradas no projeto,
+ * resolvendo credenciais via variáveis de ambiente e persistindo indicadores e histórico.
+ */
 import { eq } from 'drizzle-orm';
 import type { AuthUserContext, ProjectRole } from '@lagos/shared';
 import type { DatabaseClient } from '../db/client.js';
@@ -10,6 +15,9 @@ import {
 } from '../db/schema.js';
 import { recordHistory } from './history.service.js';
 
+/**
+ * Representa um indicador normalizado retornado por um conector externo.
+ */
 export interface SyncedIndicatorItem {
   indicatorKey: string;
   label: string;
@@ -20,18 +28,28 @@ export interface SyncedIndicatorItem {
   period?: string;
 }
 
+/**
+ * Resultado bruto da coleta HTTP realizada por um conector de dados.
+ */
 export interface ConnectorFetchResult {
   items: SyncedIndicatorItem[];
   sourceLabel: string;
   rawStatus: string;
 }
 
+/**
+ * Assinatura da função responsável por executar a requisição HTTP do conector (permite injeção em testes).
+ */
 export type ConnectorHttpFetcher = (params: {
   endpointUrl: string;
   headers: Record<string, string>;
   connectorType: string;
 }) => Promise<ConnectorFetchResult>;
 
+/**
+ * Implementação padrão de coleta HTTP para conectores JSON e CSV_URL.
+ * Faz o parse da resposta em itens de indicadores padronizados.
+ */
 export const defaultConnectorFetcher: ConnectorHttpFetcher = async (params) => {
   const res = await fetch(params.endpointUrl, { headers: params.headers });
   if (!res.ok) {
@@ -95,6 +113,7 @@ export async function syncProjectConnector(params: {
     return { connector: conn, config: cfg };
   });
 
+  // Monta cabeçalhos de autenticação lendo o segredo exclusivamente de variável de ambiente
   const headers: Record<string, string> = { ...(connector.headersJson ?? {}) };
   if (connector.authType !== 'NONE' && connector.authEnvVar) {
     const secretVal = process.env[connector.authEnvVar];
@@ -116,6 +135,7 @@ export async function syncProjectConnector(params: {
     connectorType: connector.connectorType,
   });
 
+  // Persiste os indicadores importados em uma produção nova ou existente e registra auditoria
   const result = await withProjectContext(params.db, params.projectId, async (tx) => {
     let targetProductionId = params.productionId;
     if (!targetProductionId) {

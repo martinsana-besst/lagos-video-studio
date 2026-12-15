@@ -1,3 +1,8 @@
+/**
+ * @file Fundo vetorial institucional `RadarCrossGrid` do Estúdio de Vídeos Automatizados Lagos.
+ * Renderiza uma malha SVG de sinais '+' com gradientes radiais em magenta e ciano para compor
+ * o plano de fundo tecnológico de todas as cenas.
+ */
 import React from 'react';
 
 interface RadarCrossGridProps {

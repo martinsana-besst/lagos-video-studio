@@ -1,3 +1,14 @@
+/**
+ * Rotas do estúdio de áudio, renderização, pré-visualização de mídia, legendas sincronizadas e fila global.
+ *
+ * Regras de negócio e travas obrigatórias:
+ * - Pré-visualização de voz PT-BR e renderização aplicam controle de faixa de velocidade `speechRate` via `clampSpeechRate` (0.75x .. 1.50x).
+ * - Enfileiramento de renderização (`POST .../render`) exige `canEditProduction`, roteiro com aprovação humana `APPROVED` (RF-V03),
+ *   co-branding duplo (`assertDualBranding`) e bloqueio de avatar cartoon em projetos de clientes (`assertAvatarAllowedForProject`).
+ * - Descarte de renderização (`DELETE .../render-jobs/:renderJobId`) exige `canDeleteProduction` e preserva roteiro/dados.
+ * - Streaming de pré-visualização (`preview-video`) suporta HTTP Range (`206 Partial Content`) e legendas (`captions.vtt`) calculam offsets reais.
+ * - Painel global da fila (`GET /api/render-queue`) consulta apenas projetos autorizados ao usuário sob isolamento RLS (`withProjectContext`).
+ */
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -26,6 +37,9 @@ import type { TtsProvider } from '../providers/tts.provider.js';
 import { recordHistory } from '../services/history.service.js';
 import type { RenderQueueService } from '../services/render-queue.service.js';
 
+/**
+ * Registra as rotas do estúdio: preview de voz, enfileiramento e descarte de renderização, streaming, legendas e fila global.
+ */
 export function registerStudioRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -46,6 +60,7 @@ export function registerStudioRoutes(
     async (request, reply) => {
       const body = (request.body || {}) as { voiceId?: string; text?: string; speed?: number };
       const voiceId = body.voiceId || 'EXAVITQu4vr4xnSDxMaL';
+      // Normaliza a velocidade dentro da faixa permitida (0.75x .. 1.50x)
       const speed = clampSpeechRate(body.speed);
       const text =
         body.text ||
@@ -75,6 +90,7 @@ export function registerStudioRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão: perfil somente leitura não pode enfileirar renderização
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_RENDER', message: 'Sem permissão para solicitar renderização.' });
       }
@@ -84,6 +100,7 @@ export function registerStudioRoutes(
         return reply.status(400).send({ code: 'VALIDATION_ERROR', issues: parsed.error.issues });
       }
 
+      // Trava obrigatória: impede avatar cartoon/anime fora de projetos internos antes mesmo da transação
       if (parsed.data.avatarMode === 'CARTOON_ANIME' && !project.isInternal) {
         assertAvatarAllowedForProject({
           isInternalProject: project.isInternal,
@@ -106,6 +123,7 @@ export function registerStudioRoutes(
           .from(scriptVersions)
           .where(eq(scriptVersions.id, production.currentScriptVersionId))
           .limit(1);
+        // Trava obrigatória de aprovação humana: roteiro precisa estar APPROVED antes de renderizar
         if (!script || script.approvalStatus !== 'APPROVED') {
           return { error: 'SCRIPT_APPROVAL_REQUIRED' as const };
         }
@@ -115,6 +133,7 @@ export function registerStudioRoutes(
           .from(projectConfigs)
           .where(eq(projectConfigs.projectId, project.id))
           .limit(1);
+        // Travas obrigatórias de domínio: co-branding duplo e política de avatar do projeto
         assertDualBranding(cfg.brandKitJson);
 
         assertAvatarAllowedForProject({
@@ -132,6 +151,7 @@ export function registerStudioRoutes(
           return { error: 'STYLE_NOT_ALLOWED' as const };
         }
 
+        // Aplica controle de velocidade efetiva (body -> produção -> padrão 1.0x)
         const effectiveSpeechRate = clampSpeechRate(
           parsed.data.speechRate ?? production.speechRate ?? 1.0,
         );
@@ -432,6 +452,7 @@ export function registerStudioRoutes(
         renderJobId: string;
       };
 
+      // Validação de permissão para descartar mídia renderizada
       if (!canDeleteProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_DISCARD_RENDER',

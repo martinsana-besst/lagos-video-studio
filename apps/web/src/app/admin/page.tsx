@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Painel administrativo global do Estúdio Lagos.
+ * Gerencia pasta raiz oficial do Google Drive, permissões por cliente, criação de workspaces
+ * configuráveis, bibliotecas de identidade visual/templates, usuários e custos consolidados.
+ */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -10,6 +15,9 @@ import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNav
 import { useLanguage } from '@/components/LanguageProvider';
 import { formatOutputFormat, formatRole, formatStatus, formatVisualStyle } from '@/lib/i18n';
 
+/**
+ * Tela de administração restrita aos perfis administrativos e gestão de projetos.
+ */
 export default function AdminPage() {
   const router = useRouter();
   const { lang } = useLanguage();
@@ -80,6 +88,7 @@ export default function AdminPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
+  /** Busca os membros atribuídos ao projeto selecionado no formulário de permissões. */
   async function loadProjectMembers(targetProjectId: string) {
     if (!targetProjectId) return;
     try {
@@ -92,6 +101,7 @@ export default function AdminPage() {
     }
   }
 
+  /** Carrega configurações globais do Drive, clientes, usuários, bibliotecas e visão de custos. */
   async function loadAll() {
     try {
       const me = await apiFetch<{ user: CurrentUser }>('/api/auth/me');
@@ -137,6 +147,7 @@ export default function AdminPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Atualiza o ID e o nome descritivo da pasta raiz oficial de exportação no Google Drive. */
   async function handleSaveDrive(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
@@ -155,6 +166,7 @@ export default function AdminPage() {
     }
   }
 
+  /** Cadastra um novo workspace de cliente por configuração sem alterar código-fonte. */
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
@@ -194,6 +206,7 @@ export default function AdminPage() {
     }
   }
 
+  /** Salva uma nova identidade visual reutilizável na biblioteca da plataforma. */
   async function handleCreateBrandKit(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
@@ -225,6 +238,7 @@ export default function AdminPage() {
     }
   }
 
+  /** Salva um novo template reutilizável de cenas e estilo na biblioteca. */
   async function handleCreateTemplate(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
@@ -248,6 +262,7 @@ export default function AdminPage() {
     }
   }
 
+  /** Atribui ou atualiza o papel de um usuário dentro de um cliente específico. */
   async function handleAssignMember(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
@@ -267,6 +282,7 @@ export default function AdminPage() {
     }
   }
 
+  /** Cria um novo usuário na plataforma com papel global inicial. */
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);

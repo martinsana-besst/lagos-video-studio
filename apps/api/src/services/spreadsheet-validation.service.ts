@@ -1,6 +1,14 @@
+/**
+ * Serviço de validação estrutural e semântica de planilhas (.xlsx, .csv e Google Sheets)
+ * da plataforma Lagos. Verifica abas esperadas, colunas obrigatórias, células vazias,
+ * políticas de fórmulas, indicadores obrigatórios e normaliza linhas para consolidação.
+ */
 import type { SpreadsheetMapping } from '@lagos/shared';
 import type { ParsedWorkbook } from '../providers/spreadsheet.provider.js';
 
+/**
+ * Representa um erro ou aviso encontrado durante a validação de uma planilha.
+ */
 export interface SpreadsheetValidationIssue {
   severity: 'ERROR' | 'WARNING';
   code:
@@ -17,6 +25,9 @@ export interface SpreadsheetValidationIssue {
   message: string;
 }
 
+/**
+ * Linha normalizada e validada extraída da aba de indicadores da planilha.
+ */
 export interface ValidatedSpreadsheetRow {
   indicator: string;
   valueText: string;
@@ -31,22 +42,32 @@ export interface ValidatedSpreadsheetRow {
   wasFormulaCalculated: boolean;
 }
 
+/**
+ * Resultado consolidado da validação de uma planilha com status final, alertas e linhas extraídas.
+ */
 export interface SpreadsheetValidationResult {
   validationStatus: 'VALID' | 'VALID_WITH_WARNINGS' | 'INVALID_BLOCKED';
   issues: SpreadsheetValidationIssue[];
   extractedRows: ValidatedSpreadsheetRow[];
 }
 
+/**
+ * Infere o dia da semana no padrão ISO (1 = segunda-feira ... 7 = domingo) a partir de uma data YYYY-MM-DD.
+ */
 export function inferDayOfWeekFromDate(dateText: string | null): number | null {
   if (!dateText) return null;
   const iso = dateText.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!iso) return null;
   const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
   if (Number.isNaN(d.getTime())) return null;
-  const jsDay = d.getUTCDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  const jsDay = d.getUTCDay(); // 0 = domingo, 1 = segunda ... 6 = sábado
   return jsDay === 0 ? 7 : jsDay;
 }
 
+/**
+ * Mapeia o rótulo textual de um indicador da planilha para uma chave canônica da plataforma
+ * (ou gera um slug padronizado caso seja um indicador customizado).
+ */
 export function mapIndicatorLabelToKey(label: string): string {
   const norm = label
     .normalize('NFD')
@@ -65,6 +86,10 @@ export function mapIndicatorLabelToKey(label: string): string {
   return norm.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'custom_indicator';
 }
 
+/**
+ * Executa a validação completa de um workbook já parseado de acordo com o mapeamento do projeto,
+ * aplicando a política de fórmulas e checando a presença de todos os indicadores obrigatórios.
+ */
 export function validateParsedWorkbook(params: {
   workbook: ParsedWorkbook;
   mapping: SpreadsheetMapping;
@@ -75,6 +100,7 @@ export function validateParsedWorkbook(params: {
   const issues: SpreadsheetValidationIssue[] = [];
   const extractedRows: ValidatedSpreadsheetRow[] = [];
 
+  // Localiza a aba configurada (comparação insensível a maiúsculas/minúsculas)
   const targetSheet = workbook.sheets.find(
     (s) => s.name.toLowerCase() === mapping.sheetName.toLowerCase(),
   );
@@ -89,6 +115,7 @@ export function validateParsedWorkbook(params: {
     return { validationStatus: 'INVALID_BLOCKED', issues, extractedRows };
   }
 
+  // Verifica a existência de todas as colunas obrigatórias definidas no mapeamento
   const requiredCols = [
     mapping.columns.indicator,
     mapping.columns.value,
@@ -138,6 +165,7 @@ export function validateParsedWorkbook(params: {
   const colCategory = headerLookup.get(mapping.columns.category.trim().toLowerCase());
   const colDate = headerLookup.get(mapping.columns.date.trim().toLowerCase());
 
+  // Itera sobre as linhas validando preenchimento, erros de fórmula e política de cálculo
   for (const row of targetSheet.rows) {
     const cInd = row.cells[colIndicator];
     const cVal = row.cells[colValue];
@@ -235,6 +263,7 @@ export function validateParsedWorkbook(params: {
     });
   }
 
+  // Garante que todos os indicadores obrigatórios do projeto estejam presentes nas linhas válidas
   for (const reqInd of mapping.requiredIndicators) {
     const found = extractedRows.some(
       (r) => r.indicator.trim().toLowerCase() === reqInd.trim().toLowerCase(),

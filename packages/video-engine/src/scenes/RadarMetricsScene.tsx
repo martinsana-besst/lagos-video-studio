@@ -1,3 +1,8 @@
+/**
+ * @file Cena de métricas em gráfico radar (`RadarMetricsScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Constrói um gráfico poligonal SVG com expansão progressiva frame a frame nos 6 eixos de reputação
+ * ao lado dos cartões de indicadores vinculados à fonte.
+ */
 import React from 'react';
 import { interpolate, useCurrentFrame } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -9,6 +14,7 @@ interface SceneProps {
   brandKit: BrandKit;
 }
 
+/** Eixos padrão utilizados no gráfico radar quando `visualData.radarAxes` não é informado. */
 const DEFAULT_AXES = [
   { label: 'Menções', score: 0.84 },
   { label: 'Alcance', score: 0.78 },
@@ -26,6 +32,7 @@ export const RadarMetricsScene: React.FC<SceneProps> = ({ scene, visualStyle, br
   const frame = useCurrentFrame();
   const palette = getStylePalette(visualStyle, brandKit);
   const fade = interpolate(frame, [0, 14], [0, 1], { extrapolateRight: 'clamp' });
+  // Expande o polígono do radar de 25% até 100% entre os frames 4 e 28
   const radarScale = interpolate(frame, [4, 28], [0.25, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
@@ -39,6 +46,7 @@ export const RadarMetricsScene: React.FC<SceneProps> = ({ scene, visualStyle, br
     : DEFAULT_AXES;
   const axes = rawMetrics.slice(0, 6);
 
+  // Calcula os vértices do polígono radar aplicando o fator de escala animado por frame
   const buildPolygonPoints = (scaleFactor: number) =>
     axes
       .map((axis, idx) => {
@@ -162,7 +170,7 @@ export const RadarMetricsScene: React.FC<SceneProps> = ({ scene, visualStyle, br
           </svg>
         </div>
 
-        {/* Dynamic KPI cards */}
+        {/* Cards dinâmicos de KPIs */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 18 }}>
           {(indicators.length > 0
             ? indicators

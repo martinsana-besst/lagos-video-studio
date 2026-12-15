@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Passo 1 do fluxo de produção: Ingestão, validação e consolidação de fontes de dados.
+ * Suporta upload de PDFs, planilhas (.xlsx/.csv), Google Sheets, conectores de API,
+ * consolidação trimestral, compilação semanal de 7 dias e confirmação de período incompleto.
+ */
 
 import { useEffect, useState } from 'react';
 import {
@@ -118,6 +123,9 @@ interface Step1Props {
   onGoToScripts: () => void;
 }
 
+/**
+ * Componente responsável pela etapa de entrada e auditoria dos dados antes da geração do roteiro.
+ */
 export function Step1DataUpload({
   projectId,
   productionId,
@@ -157,6 +165,7 @@ export function Step1DataUpload({
   } | null>(null);
   const [justification, setJustification] = useState('');
 
+  // Busca conexões autorizadas de Google Sheets e conectores de API configurados para o cliente
   useEffect(() => {
     void apiFetch<{
       connections: Array<{ id: string; label: string; spreadsheetId: string }>;
@@ -176,6 +185,7 @@ export function Step1DataUpload({
       .catch(() => {});
   }, [projectId]);
 
+  /** Sincroniza dados a partir de um conector de API externo diretamente nesta produção. */
   async function handleSyncApiConnector() {
     if (!selectedApiConnId) return;
     setBusy(true);
@@ -196,6 +206,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Envia um PDF para extração e segmentação automática (associado ao dia na periodicidade semanal). */
   async function handlePdfUpload(file: File, dayOfWeek?: number) {
     setBusy(true);
     setError(null);
@@ -215,6 +226,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Envia uma planilha .xlsx ou .csv para validação estrutural e importação de indicadores. */
   async function handleSpreadsheetUpload(file: File, dayOfWeek?: number) {
     setBusy(true);
     setError(null);
@@ -242,6 +254,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Importa indicadores de uma planilha Google Sheets previamente autorizada no projeto. */
   async function handleImportGoogleSheet() {
     if (!selectedConnId) return;
     setBusy(true);
@@ -266,6 +279,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Registra ciência dos avisos não bloqueantes da planilha para liberar a geração do roteiro. */
   async function handleAckWarnings() {
     setBusy(true);
     setError(null);
@@ -282,6 +296,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Carrega arquivos PDF de demonstração (único ou pacote semanal de 7 dias). */
   async function handleLoadSample() {
     setBusy(true);
     setError(null);
@@ -305,6 +320,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Consolida até 3 produções mensais selecionadas para compor uma produção trimestral. */
   async function handleLinkQuarterly() {
     setBusy(true);
     setError(null);
@@ -334,6 +350,7 @@ export function Step1DataUpload({
     }
   }
 
+  /** Dispara a geração do roteiro em cenas pela IA, tratando decisão de período incompleto. */
   async function handleGenerateScript(confirmIncomplete = false) {
     setBusy(true);
     setError(null);
@@ -353,6 +370,7 @@ export function Step1DataUpload({
       await onRefresh();
       onGoToScripts();
     } catch (err) {
+      // Quando o período está incompleto e a política exige confirmação, abre o prompt de justificativa
       if (err instanceof ApiError && err.code === 'INCOMPLETE_PERIOD_DECISION_REQUIRED') {
         setIncompletePrompt({
           message: err.message,
@@ -370,6 +388,7 @@ export function Step1DataUpload({
   const neu = indicators.find((i) => i.indicatorKey === 'sentiment_neutral')?.numericValue ?? 64;
   const neg = indicators.find((i) => i.indicatorKey === 'sentiment_negative')?.numericValue ?? 12;
 
+  // Separa erros bloqueantes de avisos ainda pendentes de ciência nas planilhas importadas
   const sheetErrors = spreadsheetImports.flatMap((s) =>
     s.issuesJson.filter((i) => i.severity === 'ERROR'),
   );

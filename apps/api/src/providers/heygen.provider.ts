@@ -1,5 +1,13 @@
+/**
+ * Adapter de integração com a API HeyGen para geração de trilha de apresentador/avatar realista.
+ * Quando a variável `HEYGEN_API_KEY` não está configurada ou em modo cartoon interno,
+ * retorna uma trilha determinística para o Safe Zone da composição sem bloquear a renderização.
+ */
 import type { AvatarMode } from '@lagos/shared';
 
+/**
+ * Parâmetros de entrada para preparação da faixa de apresentador/avatar.
+ */
 export interface HeyGenGenerateParams {
   avatarMode: AvatarMode;
   heygenAvatarId?: string | null;
@@ -7,6 +15,9 @@ export interface HeyGenGenerateParams {
   durationSec: number;
 }
 
+/**
+ * Resultado da preparação ou geração da trilha de avatar para a composição de vídeo.
+ */
 export interface HeyGenGenerateResult {
   provider: 'heygen_api' | 'heygen_fallback' | 'none';
   avatarIdUsed: string | null;
@@ -15,6 +26,9 @@ export interface HeyGenGenerateResult {
   videoUrl?: string | null;
 }
 
+/**
+ * Contrato de provedor responsável por preparar a camada de apresentador (HeyGen ou interna).
+ */
 export interface HeyGenProvider {
   preparePresenterTrack(params: HeyGenGenerateParams): Promise<HeyGenGenerateResult>;
 }
@@ -24,9 +38,13 @@ export interface HeyGenProvider {
  * Quando HEYGEN_API_KEY não está configurada localmente, retorna trilha determinística
  * para o Safe Zone da composição sem bloquear o fluxo.
  */
+/**
+ * Cria o provedor HeyGen utilizando a chave de API informada ou fallback local seguro.
+ */
 export function createHeyGenProvider(apiKey: string): HeyGenProvider {
   return {
     async preparePresenterTrack(params: HeyGenGenerateParams): Promise<HeyGenGenerateResult> {
+      // Sem avatar habilitado: ignora geração mantendo o fluxo limpo
       if (params.avatarMode === 'NONE') {
         return {
           provider: 'none',
@@ -36,6 +54,7 @@ export function createHeyGenProvider(apiKey: string): HeyGenProvider {
         };
       }
 
+      // Modo cartoon interno: utiliza a camada nativa do próprio motor de vídeo
       if (params.avatarMode === 'CARTOON_ANIME') {
         return {
           provider: 'heygen_fallback',
@@ -47,6 +66,7 @@ export function createHeyGenProvider(apiKey: string): HeyGenProvider {
 
       const avatarId = params.heygenAvatarId?.trim() || 'Cassio_PTBR_Studio';
 
+      // Quando há chave configurada, dispara geração na API v2 da HeyGen e faz polling curto
       if (apiKey && apiKey.trim().length > 0) {
         try {
           const response = await fetch('https://api.heygen.com/v2/video/generate', {

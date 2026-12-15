@@ -1,3 +1,8 @@
+/**
+ * @file Cena de análise de sentimento (`SentimentScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Renderiza barra horizontal empilhada progressiva (Neutros, Positivos e Negativos) acompanhada
+ * de três cartões com contadores animados sincronizados aos cue points da locução.
+ */
 import React from 'react';
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -28,6 +33,7 @@ export const SentimentScene: React.FC<SceneProps> = ({
   const palette = getStylePalette(visualStyle, brandKit);
   const { cue, stagger } = createSceneCueCalculator(sceneDurationInFrames, fps);
   const fade = interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' });
+  // Preenchimento progressivo da barra horizontal com desaceleração cúbica entre 5% e 45% da cena
   const barProgress = interpolate(frame, [cue(0.05), cue(0.45)], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',

@@ -1,3 +1,10 @@
+/**
+ * @file Regras de domínio e invariantes de segurança do Estúdio de Vídeos Automatizados Lagos.
+ * Implementa as travas obrigatórias de negócio: co-branding duplo (RF-P08), bloqueio de avatar
+ * cartoon para clientes externos (RF-P06a), restrição de edição manual RIC (RF-N06), exigência de
+ * aprovação humana prévia à exportação (RF-V04), nomenclatura padronizada e roteamento de subpastas
+ * no Google Drive oficial da Lagos.
+ */
 import {
   DEFAULT_LAGOS_BRAND,
   type AvatarMode,
@@ -8,6 +15,7 @@ import {
 } from './constants.js';
 import type { BrandKit } from './schemas.js';
 
+/** Erro padronizado de violação de regra de domínio, carregando código semântico e status HTTP. */
 export class DomainRuleError extends Error {
   public readonly code: string;
   public readonly statusCode: number;
@@ -20,6 +28,10 @@ export class DomainRuleError extends Error {
   }
 }
 
+/**
+ * RF-P08: Garante que o co-branding obrigatório (identidade do cliente + Lagos) esteja
+ * ativo e preenchido antes de compor ou renderizar qualquer saída audiovisual.
+ */
 export function assertDualBranding(brandKit: BrandKit): void {
   if (
     !brandKit.coBrandingEnforced ||
@@ -34,6 +46,10 @@ export function assertDualBranding(brandKit: BrandKit): void {
   }
 }
 
+/**
+ * Valida se o modo de avatar selecionado é permitido para o perfil do projeto.
+ * Bloqueia avatar cartoon/anime em projetos externos (RF-P06a) e verifica habilitação do HeyGen (RF-P06b).
+ */
 export function assertAvatarAllowedForProject(params: {
   isInternalProject: boolean;
   avatarMode: AvatarMode;
@@ -51,6 +67,7 @@ export function assertAvatarAllowedForProject(params: {
     );
   }
 
+  // Bloqueio estrito: avatar cartoon/anime nunca pode ser usado em projeto de cliente externo
   if (params.avatarMode === 'CARTOON_ANIME') {
     if (!params.isInternalProject || params.allowInternalCartoonAvatar === false) {
       throw new DomainRuleError(
@@ -70,6 +87,10 @@ export function assertAvatarAllowedForProject(params: {
   }
 }
 
+/**
+ * RF-N06: Garante que a edição manual de roteiro (Modo RIC) só ocorra quando habilitada
+ * explicitamente e não pausada nas configurações do projeto.
+ */
 export function assertManualEditingAllowed(params: {
   editingMode?: EditingMode;
   ricModePaused?: boolean;
@@ -83,6 +104,10 @@ export function assertManualEditingAllowed(params: {
   }
 }
 
+/**
+ * Impede entrega direta na pasta do cliente quando o conteúdo usar avatar cartoon (RF-P06a)
+ * ou quando o projeto ainda não tiver pasta de destino configurada no Google Drive (RF-E06).
+ */
 export function assertClientFolderDeliveryAllowed(params: {
   isInternalProject: boolean;
   avatarMode: AvatarMode;
@@ -104,6 +129,10 @@ export function assertClientFolderDeliveryAllowed(params: {
   }
 }
 
+/**
+ * RF-V04: Bloqueia qualquer exportação caso não haja renderização concluída associada à versão
+ * atual do roteiro e aprovação humana final registrada para o mesmo `renderJobId`.
+ */
 export function assertExportAllowed(params: {
   productionStatus: ProductionStatus;
   currentScriptVersionId: string | null;
@@ -145,6 +174,7 @@ export function assertExportAllowed(params: {
   }
 }
 
+/** Mapeamento da periodicidade para o rótulo usado no nome do arquivo exportado. */
 const PERIODICITY_FILENAME_LABEL: Record<Periodicity, string> = {
   MONTHLY: 'MENSAL',
   WEEKLY: 'SEMANAL',
@@ -153,6 +183,7 @@ const PERIODICITY_FILENAME_LABEL: Record<Periodicity, string> = {
   ON_DEMAND: 'SOB_DEMANDA',
 };
 
+/** Mapeamento do formato de saída para sua respectiva extensão de arquivo. */
 const FORMAT_EXTENSION_MAP: Record<OutputFormat, string> = {
   VIDEO: 'mp4',
   MOTION: 'mp4',
@@ -161,6 +192,10 @@ const FORMAT_EXTENSION_MAP: Record<OutputFormat, string> = {
   AUDIO: 'wav',
 };
 
+/**
+ * Gera o nome padronizado de arquivo para exportação (ex.: `FEBRABAN_2026_09_RESUMO_v01.mp4`),
+ * removendo acentos, caracteres especiais e redundâncias com o nome do cliente.
+ */
 export function buildStandardExportFilename(params: {
   projectSlug: string;
   referencePeriod: string;
@@ -201,8 +236,10 @@ export function buildStandardExportFilename(params: {
   return `${clientSegment}_${periodLabel}_${period}${formatSuffix}_v${ver}.${ext}`;
 }
 
+/** ID da pasta raiz oficial no Google Drive onde ficam organizadas as subpastas de entrega. */
 export const OFFICIAL_DRIVE_ROOT_FOLDER_ID = '1uOLoQ0__JO6i2RPfOChOneIePMkVWvm5';
 
+/** Mapa canônico de slugs de projetos para os nomes oficiais de subpastas no Google Drive. */
 export const OFFICIAL_CLIENT_DRIVE_SUBFOLDERS: Record<string, string> = {
   febraban: 'FEBRABAN',
   cnseg: 'CNSEG',
@@ -212,6 +249,10 @@ export const OFFICIAL_CLIENT_DRIVE_SUBFOLDERS: Record<string, string> = {
   'lagos-institucional': 'Institucional Lagos',
 };
 
+/**
+ * Resolve o nome da subpasta de destino no Google Drive para um projeto, priorizando
+ * configuração explícita, depois projetos internos ("Institucional Lagos") e heurísticas por slug/cliente.
+ */
 export function resolveClientDriveSubfolderName(project: {
   slug: string;
   clientName: string;
@@ -226,6 +267,7 @@ export function resolveClientDriveSubfolderName(project: {
   const slugLower = project.slug.trim().toLowerCase();
   const clientLower = project.clientName.trim().toLowerCase();
 
+  // Projetos internos ou da própria Lagos sempre roteiam para a subpasta institucional
   if (project.isInternal || slugLower.includes('lagos')) return 'Institucional Lagos';
   if (slugLower.includes('febraban') || clientLower.includes('febraban')) return 'FEBRABAN';
   if (slugLower.includes('cnseg') || clientLower.includes('cnseg')) return 'CNSEG';
@@ -238,6 +280,10 @@ export function resolveClientDriveSubfolderName(project: {
   return clean || project.slug.trim();
 }
 
+/**
+ * Bloqueia a exportação de vídeos com avatar cartoon/anime para qualquer subpasta que não seja
+ * estritamente a subpasta interna `"Institucional Lagos"`.
+ */
 export function assertExportSubfolderAllowedForAvatar(params: {
   isInternalProject: boolean;
   avatarMode: AvatarMode;
@@ -255,6 +301,7 @@ export function assertExportSubfolderAllowedForAvatar(params: {
   }
 }
 
+/** Extrai o ID de uma planilha do Google Sheets a partir de sua URL completa ou ID direto. */
 export function extractGoogleSpreadsheetId(urlOrId: string): string | null {
   const trimmed = urlOrId.trim();
   const match = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);

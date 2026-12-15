@@ -1,3 +1,8 @@
+/**
+ * @file Tipos, dimensões de vídeo e paletas cromáticas do motor Remotion no Estúdio de Vídeos Automatizados Lagos.
+ * Define o contrato `VideoCompositionProps`, resoluções para 16:9, 9:16 e 1:1 e as paletas oficiais
+ * dos estilos visuais `INSTITUCIONAL`, `DOCUMENTAL` e `MINIMALISTA`.
+ */
 import type {
   AspectRatio,
   AvatarMode,
@@ -11,18 +16,21 @@ import type {
   VisualStyle,
 } from '@lagos/shared';
 
+/** Marcação temporal de uma palavra falada para sincronização frame-a-frame de legendas. */
 export interface WordTimestamp {
   word: string;
   startSec: number;
   endSec: number;
 }
 
+/** Carga de áudio e timestamps de legenda vinculada a uma cena específica do roteiro. */
 export interface SceneAudioPayload {
   sceneNumber: number;
   audioUrl?: string;
   wordTimestamps: WordTimestamp[];
 }
 
+/** Propriedades completas recebidas pela composição principal `MonthlyReportVideo`. */
 export interface VideoCompositionProps {
   projectName: string;
   clientName: string;
@@ -45,10 +53,17 @@ export interface VideoCompositionProps {
   showCaptions?: boolean;
 }
 
+/** Taxa padrão de quadros por segundo (30 fps) das composições Lagos. */
 export const VIDEO_FPS = 30;
+/** Largura padrão Full HD (1920 px) para formato horizontal 16:9. */
 export const VIDEO_WIDTH = 1920;
+/** Altura padrão Full HD (1080 px) para formato horizontal 16:9. */
 export const VIDEO_HEIGHT = 1080;
 
+/**
+ * Retorna largura e altura em pixels correspondentes ao `aspectRatio` solicitado
+ * (`16:9` paisagem, `9:16` vertical para reels/stories ou `1:1` quadrado).
+ */
 export function getAspectDimensions(aspectRatio: AspectRatio = '16:9'): {
   width: number;
   height: number;
@@ -62,6 +77,10 @@ export function getAspectDimensions(aspectRatio: AspectRatio = '16:9'): {
   return { width: 1920, height: 1080 };
 }
 
+/**
+ * Resolve a paleta de cores e flags de tema claro/escuro a partir do estilo visual
+ * selecionado e do `BrandKit` do cliente.
+ */
 export function getStylePalette(style: VisualStyle, brandKit: BrandKit) {
   if (style === 'MINIMALISTA') {
     return {

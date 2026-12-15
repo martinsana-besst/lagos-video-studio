@@ -1,5 +1,10 @@
+/**
+ * Configuração de tema e tokens visuais do Tailwind CSS para a identidade Lagos.
+ * Habilita alternância de tema claro/escuro via classe CSS e define paleta e tipografia.
+ */
 /** @type {import('tailwindcss').Config} */
 export default {
+  // Alternância de tema escuro controlada pela classe `.dark` no elemento raiz
   darkMode: 'class',
   content: ['./src/**/*.{ts,tsx}'],
   theme: {

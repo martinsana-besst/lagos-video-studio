@@ -1,3 +1,12 @@
+/**
+ * Rotas globais de sistema e administração de usuários.
+ *
+ * Regras de negócio e segurança:
+ * - `GET /api/system/voices` e `GET /api/system/settings`: leitura autenticada (`requireAuth`) de vozes PT-BR e pasta única do Drive.
+ * - `PUT /api/system/settings`: atualização da pasta única no Google Drive restrita a `canConfigureDriveFolder` (Gestão de Projetos / Admin Lagos, RF-E04/RF-E05).
+ * - `GET /api/admin/users`: listagem de usuários ativos restrita a `ADMIN_LAGOS` (`isGlobalAdmin`) ou `GESTAO_PROJETOS`.
+ * - `POST /api/admin/users`: criação de usuários restrita exclusivamente a `ADMIN_LAGOS` (`isGlobalAdmin`).
+ */
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -12,6 +21,9 @@ import { projectMemberships, systemSettings, users } from '../db/schema.js';
 import { hashPassword } from '../lib/crypto.js';
 import { buildRequireAuth } from '../middleware/auth.js';
 
+/**
+ * Registra as rotas globais de catálogo de vozes, configurações do sistema e gestão administrativa de usuários.
+ */
 export function registerSystemRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -19,10 +31,12 @@ export function registerSystemRoutes(
 ) {
   const requireAuth = buildRequireAuth(jwtSecret);
 
+  // Lista as vozes PT-BR pré-configuradas da ElevenLabs disponíveis para os projetos
   app.get('/api/system/voices', { preHandler: requireAuth }, async () => {
     return { voices: ELEVENLABS_PTBR_VOICES };
   });
 
+  // Consulta configurações globais do sistema (pasta raiz do Drive e status da integração ElevenLabs)
   app.get('/api/system/settings', { preHandler: requireAuth }, async (_request, reply) => {
     const [settings] = await db
       .select()
@@ -41,6 +55,7 @@ export function registerSystemRoutes(
   // RF-E04 / RF-E05: Pasta única no Google Drive definida pela Gestão de Projetos / Admin
   app.put('/api/system/settings', { preHandler: requireAuth }, async (request, reply) => {
     const user = request.authUser!;
+    // Validação de permissão: apenas Gestão de Projetos ou Admin Lagos configuram a pasta única
     if (!canConfigureDriveFolder(user)) {
       return reply.status(403).send({
         code: 'FORBIDDEN_DRIVE_SETTINGS',
@@ -67,7 +82,9 @@ export function registerSystemRoutes(
     return reply.send({ settings: updated });
   });
 
+  // Lista usuários ativos enriquecidos com papel predominante (restrito a Admin Lagos ou Gestão de Projetos)
   app.get('/api/admin/users', { preHandler: requireAuth }, async (request, reply) => {
+    // Validação de permissão administrativa
     if (!isGlobalAdmin(request.authUser!) && request.authUser!.globalRole !== 'GESTAO_PROJETOS') {
       return reply.status(403).send({ code: 'FORBIDDEN', message: 'Acesso restrito à administração.' });
     }
@@ -114,7 +131,9 @@ export function registerSystemRoutes(
     return reply.send({ users: enriched });
   });
 
+  // Cria novo usuário com senha hash (restrito exclusivamente a Admin Lagos)
   app.post('/api/admin/users', { preHandler: requireAuth }, async (request, reply) => {
+    // Validação de permissão: apenas Administrador Lagos pode criar contas
     if (!isGlobalAdmin(request.authUser!)) {
       return reply.status(403).send({ code: 'FORBIDDEN', message: 'Apenas Administrador Lagos cria usuários.' });
     }

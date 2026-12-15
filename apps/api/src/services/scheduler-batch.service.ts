@@ -1,3 +1,8 @@
+/**
+ * Serviço de agendamentos recorrentes e produção em lote da plataforma Lagos.
+ * Executa disparos automáticos de agendamentos ativos (com controle de janela/cooldown),
+ * cria produções em lote com roteiros iniciais e mantém o worker em segundo plano.
+ */
 import { eq } from 'drizzle-orm';
 import type { AuthUserContext, ProjectRole, ScriptScene } from '@lagos/shared';
 import type { DatabaseClient } from '../db/client.js';
@@ -209,7 +214,8 @@ export async function createAndProcessBatch(params: {
 
 /**
  * Worker de agendamentos recorrentes (RF-D03): verifica periodicamente projetos com
- * agendamentos ATIVOS que ainda não rodaram na janela atual e dispara a produção automática.
+ * agendamentos ATIVOS cujo `nextRunAt` já venceu, respeitando o cooldown mínimo por
+ * periodicidade, e retorna uma função de encerramento para interromper o intervalo.
  */
 export function startScheduleWorker(db: DatabaseClient, intervalMs = 60_000): () => void {
   let running = false;

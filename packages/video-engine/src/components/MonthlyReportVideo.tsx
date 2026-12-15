@@ -1,3 +1,8 @@
+/**
+ * @file Composição principal `MonthlyReportVideo` do Estúdio de Vídeos Automatizados Lagos.
+ * Orquestra em Remotion a sequência de cenas do roteiro, transições frame a frame, trilha sonora,
+ * áudios de locução por cena, legendas sincronizadas, presença de avatar e camada fixa de co-branding.
+ */
 import React from 'react';
 import { Audio, interpolate, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import { assertDualBranding } from '@lagos/shared';
@@ -16,6 +21,7 @@ import { RadarMetricsScene } from '../scenes/RadarMetricsScene.js';
 import { RankingClosingScene } from '../scenes/RankingClosingScene.js';
 import { WeeklyDailyCardsScene } from '../scenes/WeeklyDailyCardsScene.js';
 
+/** Envelope de transição suave (fade-in nos primeiros 10 frames e fade-out nos últimos 8 frames). */
 const SceneTransitionEnvelope: React.FC<{
   durationInFrames: number;
   children: React.ReactNode;
@@ -44,6 +50,10 @@ const SceneTransitionEnvelope: React.FC<{
   );
 };
 
+/**
+ * Composição mestre do vídeo de relatório: valida o co-branding em runtime (`assertDualBranding`)
+ * e encadeia cada cena do roteiro dentro de um `<Sequence>` Remotion com áudio, legendas e marca dupla.
+ */
 export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
   clientName,
   productionTitle,
@@ -83,6 +93,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
         overflow: 'hidden',
       }}
     >
+      {/* Malha tecnológica de fundo e trilha sonora opcional em volume reduzido */}
       <RadarCrossGrid
         isLightTheme={palette.isLight}
         accentColor={palette.accent}
@@ -96,6 +107,7 @@ export const MonthlyReportVideo: React.FC<VideoCompositionProps> = ({
         runningStartFrame += durationInFrames;
 
         const audioMeta = sceneAudios.find((a) => a.sceneNumber === scene.sceneNumber);
+        // No modo INTRO_OUTRO_ONLY, o avatar virtual aparece somente na abertura e no encerramento
         const isIntroOrOutro = index === 0 || index === scenes.length - 1;
         const showVirtualAvatarOnScene =
           avatarMode !== 'NONE' && (avatarPlacement === 'FULL_VIDEO' || isIntroOrOutro);

@@ -1,7 +1,15 @@
+/**
+ * Adapter de integração com Google Drive para exportação e entrega de produções da plataforma Lagos.
+ * Implementa `GoogleDriveRestAdapter` (autenticação via Service Account JWT RS256 e API REST v3)
+ * e `LocalDriveOutboxAdapter` como fallback local em disco quando credenciais não estão presentes.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { importPKCS8, SignJWT } from 'jose';
 
+/**
+ * Resultado retornado após o upload de um artefato exportado para o Drive ou outbox local.
+ */
 export interface DriveUploadResult {
   driveFileId: string;
   driveFolderId: string;
@@ -9,6 +17,9 @@ export interface DriveUploadResult {
   providerMode: 'google-drive-api' | 'local-drive-outbox';
 }
 
+/**
+ * Resultado retornado após mover ou entregar um arquivo na pasta do cliente.
+ */
 export interface DriveMoveResult {
   clientDriveFolderId: string;
   clientDriveFileId: string;
@@ -16,6 +27,9 @@ export interface DriveMoveResult {
   providerMode: 'google-drive-api' | 'local-drive-outbox';
 }
 
+/**
+ * Resultado da verificação ou criação da subpasta dedicada do projeto no Drive.
+ */
 export interface DriveSubfolderResult {
   folderId: string;
   folderName: string;
@@ -24,6 +38,9 @@ export interface DriveSubfolderResult {
   providerMode: 'google-drive-api' | 'local-drive-outbox';
 }
 
+/**
+ * Contrato de provedor para gerenciamento de subpastas, upload e entrega de arquivos no Drive.
+ */
 export interface DriveProvider {
   ensureClientSubfolder(params: {
     rootFolderId: string;
@@ -46,8 +63,14 @@ export interface DriveProvider {
   }): Promise<DriveMoveResult>;
 }
 
+/**
+ * Alias de compatibilidade para `DriveProvider`.
+ */
 export type DriveService = DriveProvider;
 
+/**
+ * Normaliza nomes de pastas removendo acentos e espaços para comparação tolerante.
+ */
 function normalizeFolderCompare(name: string): string {
   return name
     .normalize('NFD')
@@ -56,6 +79,9 @@ function normalizeFolderCompare(name: string): string {
     .toLowerCase();
 }
 
+/**
+ * Higieniza segmentos de nome de subpasta para uso seguro no sistema de arquivos local.
+ */
 function sanitizeSubfolderSegment(name: string): string {
   return (
     name
@@ -67,11 +93,17 @@ function sanitizeSubfolderSegment(name: string): string {
   );
 }
 
+/**
+ * Implementação local em disco do `DriveProvider` para desenvolvimento e testes sem acesso à API do Google.
+ */
 export class LocalDriveOutboxAdapter implements DriveProvider {
   constructor(private readonly outboxRoot: string) {
     fs.mkdirSync(this.outboxRoot, { recursive: true });
   }
 
+  /**
+   * Garante a existência da subpasta do projeto dentro do diretório outbox local.
+   */
   async ensureClientSubfolder(params: {
     rootFolderId: string;
     subfolderName: string;
@@ -107,6 +139,9 @@ export class LocalDriveOutboxAdapter implements DriveProvider {
     };
   }
 
+  /**
+   * Grava o arquivo exportado e seu manifesto JSON na pasta outbox local.
+   */
   async uploadExportedVideo(params: {
     folderId: string;
     filename: string;
@@ -143,6 +178,9 @@ export class LocalDriveOutboxAdapter implements DriveProvider {
     };
   }
 
+  /**
+   * Copia o arquivo para a pasta de destino do cliente no outbox local com manifesto de entrega.
+   */
   async moveExportToClientFolder(params: {
     sourceFolderId: string;
     sourceFileId: string;
@@ -196,6 +234,10 @@ interface ServiceAccountJson {
   token_uri?: string;
 }
 
+/**
+ * Adapter oficial para Google Drive API v3 usando Service Account (ou provedor de token injetado),
+ * com fallback automático para `LocalDriveOutboxAdapter` quando não há credenciais configuradas.
+ */
 export class GoogleDriveRestAdapter implements DriveProvider {
   private readonly fallback: LocalDriveOutboxAdapter;
 
@@ -208,6 +250,9 @@ export class GoogleDriveRestAdapter implements DriveProvider {
     this.fallback = new LocalDriveOutboxAdapter(outboxRoot);
   }
 
+  /**
+   * Resolve o token OAuth2 via provedor customizado ou trocando um JWT assinado pela Service Account.
+   */
   private async resolveAccessToken(): Promise<string> {
     if (this.tokenProvider) {
       return this.tokenProvider();
@@ -216,6 +261,9 @@ export class GoogleDriveRestAdapter implements DriveProvider {
     return this.getAccessToken(sa);
   }
 
+  /**
+   * Emite assertion JWT RS256 e obtém `access_token` OAuth2 para o escopo `drive`.
+   */
   private async getAccessToken(sa: ServiceAccountJson): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     const privateKey = await importPKCS8(sa.private_key, 'RS256');
@@ -244,6 +292,9 @@ export class GoogleDriveRestAdapter implements DriveProvider {
     return json.access_token;
   }
 
+  /**
+   * Localiza ou cria a subpasta do cliente dentro da pasta raiz oficial no Google Drive (suporta Shared Drives).
+   */
   async ensureClientSubfolder(params: {
     rootFolderId: string;
     subfolderName: string;
@@ -256,6 +307,7 @@ export class GoogleDriveRestAdapter implements DriveProvider {
     const accessToken = await this.resolveAccessToken();
     const targetName = params.subfolderName.trim();
 
+    // Revalida o ID em cache para confirmar que a pasta existe, não foi excluída e pertence à pasta raiz
     if (
       params.cachedSubfolderId &&
       params.cachedSubfolderId !== params.rootFolderId &&
@@ -343,6 +395,9 @@ export class GoogleDriveRestAdapter implements DriveProvider {
     };
   }
 
+  /**
+   * Realiza upload multipart (metadados + conteúdo binário) do vídeo/artefato para o Google Drive.
+   */
   async uploadExportedVideo(params: {
     folderId: string;
     filename: string;
@@ -395,6 +450,9 @@ export class GoogleDriveRestAdapter implements DriveProvider {
     };
   }
 
+  /**
+   * Move o arquivo exportado para a pasta final do cliente alterando os parents via PATCH no Drive.
+   */
   async moveExportToClientFolder(params: {
     sourceFolderId: string;
     sourceFileId: string;

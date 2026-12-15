@@ -1,3 +1,8 @@
+/**
+ * @file Quadro de apresentador e presença visual na Safe Zone direita do Estúdio de Vídeos Automatizados Lagos.
+ * Alterna entre presença leve (onda de áudio animada por frame ou logo pulsante na Versão A) e
+ * apresentador virtual (vídeo HeyGen ou persona cartoon estritamente interna na Versão B).
+ */
 import React from 'react';
 import { interpolate, useCurrentFrame } from 'remotion';
 import type { AvatarMode, LightPresenceMode } from '@lagos/shared';
@@ -85,7 +90,7 @@ export const AvatarPresenterFrame: React.FC<AvatarPresenterFrameProps> = ({
       );
     }
 
-    // AUDIO_WAVE default (presença leve com barras sincronizadas por frame)
+    // Modo AUDIO_WAVE padrão: presença leve com barras sincronizadas por frame via senoide
     const bars = [0.35, 0.72, 0.95, 0.55, 0.85, 0.45, 0.9, 0.6, 0.4];
     return (
       <div
@@ -142,6 +147,7 @@ export const AvatarPresenterFrame: React.FC<AvatarPresenterFrameProps> = ({
     );
   }
 
+  // Pulsação contínua em ciclo de 45 frames para o emblema quando não há vídeo HeyGen
   const pulse = interpolate(frame % 45, [0, 22, 44], [0.85, 1, 0.85]);
   const isCartoon = avatarMode === 'CARTOON_ANIME';
   const badgeLabel = isCartoon ? 'USO INTERNO · AVATAR ANIME' : 'APRESENTADOR HEYGEN';

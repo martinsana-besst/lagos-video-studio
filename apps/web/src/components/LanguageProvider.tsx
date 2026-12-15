@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Provedor global de internacionalização (PT-BR e EN) da interface Web.
+ * Mantém a preferência de idioma persistida em localStorage e atualiza o atributo `lang` do HTML.
+ */
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { UI_TEXT, type Language } from '@/lib/i18n';
@@ -17,9 +21,13 @@ const LanguageContext = createContext<LanguageContextValue>({
   t: UI_TEXT.pt,
 });
 
+/**
+ * Envolve a árvore React disponibilizando o idioma atual, o alternador e o dicionário traduzido.
+ */
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Language>('pt');
 
+  // Restaura o idioma salvo pelo usuário após a montagem no navegador
   useEffect(() => {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'en' || saved === 'pt') {
@@ -27,6 +35,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  /** Atualiza o idioma ativo, persiste em localStorage e sincroniza `document.documentElement.lang`. */
   function setLang(next: Language) {
     setLangState(next);
     if (typeof window !== 'undefined') {
@@ -44,6 +53,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Hook de acesso ao contexto de idioma (`lang`, `setLang` e `t`).
+ */
 export function useLanguage() {
   return useContext(LanguageContext);
 }

@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Página inicial do Estúdio Lagos (seleção de cliente / workspace autorizado).
+ * Carrega o usuário autenticado, os workspaces permitidos e as produções recentes.
+ */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -38,6 +42,9 @@ interface RecentProduction {
   updatedAt: string;
 }
 
+/**
+ * Tela principal com grade de workspaces de clientes e tabela de últimas produções.
+ */
 export default function HomePage() {
   const router = useRouter();
   const { lang, t } = useLanguage();
@@ -46,6 +53,7 @@ export default function HomePage() {
   const [recent, setRecent] = useState<RecentProduction[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Valida sessão ativa e busca workspaces e produções recentes em paralelo
   useEffect(() => {
     async function load() {
       try {
@@ -58,6 +66,7 @@ export default function HomePage() {
         setProjects(projRes.projects);
         setRecent(recentRes.productions);
       } catch (err) {
+        // Redireciona para o login caso o token esteja ausente ou expirado
         if (err instanceof ApiError && err.status === 401) {
           router.push('/login');
           return;

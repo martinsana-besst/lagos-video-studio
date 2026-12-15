@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Painel de comparação lado a lado entre duas versões de roteiro de uma produção.
+ * Destaca alterações na narração e diferença de duração cena a cena.
+ */
 
 import { useState } from 'react';
 import { GitCompare } from 'lucide-react';
@@ -34,6 +38,9 @@ const DIFF_LABELS: Record<SceneDiff['status'], { pt: string; en: string }> = {
   REMOVED: { pt: 'Removida', en: 'Removed' },
 };
 
+/**
+ * Permite selecionar versão base e versão nova e consultar as diferenças na API.
+ */
 export function VersionComparePanel({
   projectId,
   productionId,
@@ -44,6 +51,7 @@ export function VersionComparePanel({
   versions: Array<{ id: string; versionNumber: number; changeSummary: string }>;
 }) {
   const { lang, t } = useLanguage();
+  // Ordena versões em ordem crescente para pré-selecionar a primeira e a mais recente
   const sorted = [...versions].sort((a, b) => a.versionNumber - b.versionNumber);
   const [fromVer, setFromVer] = useState<number>(sorted[0]?.versionNumber ?? 1);
   const [toVer, setToVer] = useState<number>(
@@ -53,8 +61,10 @@ export function VersionComparePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Só exibe o comparador quando existem pelo menos duas versões de roteiro
   if (sorted.length < 2) return null;
 
+  /** Consulta o diff estrutural entre as versões selecionadas na API. */
   async function handleCompare() {
     setBusy(true);
     setError(null);

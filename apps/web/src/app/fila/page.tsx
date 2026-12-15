@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Página da Fila de Produção em tempo real.
+ * Monitora trabalhos de narração, mixagem FFmpeg e renderização de vídeos nos clientes autorizados.
+ */
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -31,6 +35,9 @@ interface QueueJobRow {
   createdAt: string;
 }
 
+/**
+ * Exibe contadores por status e progresso detalhado dos jobs de renderização com atualização automática.
+ */
 export default function RenderQueuePage() {
   const router = useRouter();
   const { lang, t } = useLanguage();
@@ -39,6 +46,7 @@ export default function RenderQueuePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  /** Consulta o usuário atual e a lista mais recente de jobs na fila da API. */
   const loadQueue = useCallback(async () => {
     try {
       const [me, queueRes] = await Promise.all([
@@ -63,10 +71,12 @@ export default function RenderQueuePage() {
     void loadQueue();
   }, [loadQueue]);
 
+  // Verifica se há renderizações em andamento para ativar o polling periódico
   const hasActive = jobs.some((j) =>
     ['QUEUED', 'GENERATING_AUDIO', 'RENDERING_VIDEO', 'MIXING_FFMPEG'].includes(j.status),
   );
 
+  // Atualiza a fila automaticamente a cada 2,5s enquanto houver jobs ativos
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => {

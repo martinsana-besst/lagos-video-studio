@@ -1,7 +1,15 @@
+/**
+ * Serviço de histórico e trilha de auditoria da plataforma Lagos.
+ * Centraliza a gravação de eventos de alteração e ações operacionais por projeto e produção.
+ */
 import type { AuthUserContext, ProjectRole } from '@lagos/shared';
 import type { DbTransaction } from '../db/rls.js';
 import { changeHistory } from '../db/schema.js';
 
+/**
+ * Registra um evento de auditoria na tabela `change_history` dentro da transação atual,
+ * preservando a identificação e o papel do ator responsável pela ação.
+ */
 export async function recordHistory(
   tx: DbTransaction,
   params: {

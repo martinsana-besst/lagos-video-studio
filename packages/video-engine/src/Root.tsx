@@ -1,3 +1,8 @@
+/**
+ * @file Definição da composição raiz Remotion (`RemotionRoot`) do Estúdio de Vídeos Automatizados Lagos.
+ * Configura `defaultProps` de demonstração, calcula metadados dinâmicos de duração e proporção
+ * de tela e expõe `calculateTotalFrames` para sincronização com o pipeline de renderização.
+ */
 import React from 'react';
 import { Composition } from 'remotion';
 import { MonthlyReportVideo } from './components/MonthlyReportVideo.js';
@@ -9,6 +14,7 @@ import {
   type VideoCompositionProps,
 } from './types.js';
 
+/** Propriedades padrão usadas no Remotion Studio e como fallback em previews sem roteiro completo. */
 const defaultProps: VideoCompositionProps = {
   projectName: 'FEBRABAN',
   clientName: 'FEBRABAN',
@@ -43,11 +49,19 @@ const defaultProps: VideoCompositionProps = {
   showCaptions: true,
 };
 
+/**
+ * Soma a duração em segundos de todas as cenas (piso de 1s por cena) e converte para total de frames,
+ * garantindo pelo menos 1 segundo de composição para evitar erro no Remotion.
+ */
 export function calculateTotalFrames(scenes: VideoCompositionProps['scenes'], fps = VIDEO_FPS): number {
   const totalSec = scenes.reduce((acc, s) => acc + Math.max(1, s.durationSec), 0);
   return Math.max(fps, Math.round(totalSec * fps));
 }
 
+/**
+ * Componente raiz registrado no Remotion que declara a composição `MonthlyReportVideo`
+ * com cálculo dinâmico de `durationInFrames`, `width` e `height` conforme o `aspectRatio`.
+ */
 export const RemotionRoot: React.FC = () => {
   return (
     <Composition

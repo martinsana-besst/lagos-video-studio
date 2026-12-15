@@ -1,3 +1,11 @@
+/**
+ * Cliente HTTP padronizado para comunicação entre o frontend Web e a API do estúdio.
+ * Gerencia o token de sessão em localStorage, cabeçalhos Bearer, cookies e tratamento de erros.
+ */
+
+/**
+ * Erro tipado retornado pelas chamadas à API com código HTTP e identificador semântico.
+ */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -10,6 +18,9 @@ export class ApiError extends Error {
 
 const TOKEN_KEY = 'lagos_session_token';
 
+/**
+ * Recupera o token JWT armazenado no navegador, se disponível.
+ */
 export function getStoredToken(): string | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -19,24 +30,34 @@ export function getStoredToken(): string | null {
   }
 }
 
+/**
+ * Persiste o token de sessão no localStorage após autenticação bem-sucedida.
+ */
 export function setStoredToken(token: string): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(TOKEN_KEY, token);
   } catch {
-    // ignore storage errors
+    // Ignora falhas de acesso ao armazenamento local (ex.: modo privado restrito)
   }
 }
 
+/**
+ * Remove o token de sessão do localStorage ao encerrar a sessão.
+ */
 export function clearStoredToken(): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(TOKEN_KEY);
   } catch {
-    // ignore storage errors
+    // Ignora falhas de acesso ao armazenamento local
   }
 }
 
+/**
+ * Anexa o token de sessão como parâmetro de consulta para URLs consumidas diretamente
+ * por tags HTML (`<video>`, `<img>`, `<track>`, links de download) que não enviam header Authorization.
+ */
 export function withAuthQuery(url: string): string {
   const token = getStoredToken();
   if (!token) return url;
@@ -44,8 +65,12 @@ export function withAuthQuery(url: string): string {
   return `${url}${separator}token=${encodeURIComponent(token)}`;
 }
 
+/**
+ * Executa requisições autenticadas para a API com tratamento uniforme de JSON, rede e sessão.
+ */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
+  // Define Content-Type JSON automaticamente apenas quando o corpo não é FormData
   if (init?.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
@@ -63,6 +88,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       cache: 'no-store',
     });
   } catch {
+    // Falha de transporte/rede indica que a API local não está acessível
     throw new ApiError(
       503,
       'API_UNREACHABLE',
@@ -97,6 +123,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     );
   }
 
+  // Sincroniza o token em memória local nos fluxos de login e logout
   if (path === '/api/auth/login' && typeof data.token === 'string') {
     setStoredToken(data.token);
   } else if (path === '/api/auth/logout') {

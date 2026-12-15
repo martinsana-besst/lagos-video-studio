@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Central consolidada de produções entre todos os clientes autorizados ao usuário.
+ * Permite filtrar por cliente, periodicidade, formato e status, além de excluir produções.
+ */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -32,6 +36,9 @@ interface ProductionRow {
   updatedAt: string;
 }
 
+/**
+ * Página de listagem e filtragem de produções do estúdio com resumo quantitativo por etapa.
+ */
 export default function ProductionsIndexPage() {
   const router = useRouter();
   const { lang, t } = useLanguage();
@@ -47,11 +54,13 @@ export default function ProductionsIndexPage() {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [deleteTarget, setDeleteTarget] = useState<ProductionRow | null>(null);
 
+  /** Recarrega a lista de produções após exclusão ou alteração. */
   async function reloadProductions() {
     const prodsRes = await apiFetch<{ productions: ProductionRow[] }>('/api/dashboard/recent-productions?limit=100');
     setProductions(prodsRes.productions);
   }
 
+  // Carrega usuário, lista de projetos e produções recentes na montagem da página
   useEffect(() => {
     async function load() {
       try {
@@ -76,6 +85,7 @@ export default function ProductionsIndexPage() {
     void load();
   }, [router]);
 
+  // Aplica os filtros combinados em memória sobre as produções carregadas
   const filtered = productions.filter((item) => {
     if (filterProject !== 'ALL' && item.projectId !== filterProject) return false;
     if (filterPeriodicity !== 'ALL' && item.periodicity !== filterPeriodicity) return false;
@@ -84,6 +94,7 @@ export default function ProductionsIndexPage() {
     return true;
   });
 
+  // Contadores exibidos nos cards de resumo superior
   const statuses = Array.from(new Set(productions.map((p) => p.status)));
   const countPreview = productions.filter((p) => p.status === 'PREVIEW_READY').length;
   const countApproved = productions.filter((p) => p.status === 'FINAL_APPROVED').length;

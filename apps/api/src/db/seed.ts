@@ -1,3 +1,9 @@
+/**
+ * Script idempotente de carga inicial (seed) do banco de dados da plataforma Lagos.
+ * Garante os usuários oficiais da equipe, configurações globais, projetos iniciais
+ * (FEBRABAN, Institucional Lagos, Governo de Sergipe e projetos em levantamento),
+ * bibliotecas padrão, arquivos de exemplo em `docs/exemplos` e série demo opcional.
+ */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,6 +37,9 @@ import { hashPassword } from '../lib/crypto.js';
 import { generateSampleFebrabanMonthlyPdf } from '../providers/pdf.provider.js';
 import { generateSpreadsheetTemplate } from '../providers/spreadsheet.provider.js';
 
+/**
+ * Identificadores dos usuários e projetos criados ou garantidos durante o seed.
+ */
 export interface SeededContext {
   adminUserId: string;
   gestaoUserId: string;
@@ -48,6 +57,9 @@ export interface SeededContext {
   unicoProjectId: string;
 }
 
+/**
+ * Mapeamento padrão de colunas utilizado na importação flexível de planilhas dos projetos.
+ */
 export const DEFAULT_SPREADSHEET_MAPPING: SpreadsheetMapping = {
   inputMode: 'FLEXIBLE',
   sheetName: 'Indicadores',
@@ -63,6 +75,9 @@ export const DEFAULT_SPREADSHEET_MAPPING: SpreadsheetMapping = {
   formulaPolicy: 'USE_CALCULATED_WITH_WARNING',
 };
 
+/**
+ * Definição tipada de um integrante oficial da equipe Lagos para provisionamento automático.
+ */
 export interface OfficialTeamMember {
   name: string;
   area: string;
@@ -73,6 +88,9 @@ export interface OfficialTeamMember {
   isDefaultOpeningUser?: boolean;
 }
 
+/**
+ * Lista oficial dos 13 integrantes da equipe Lagos com seus respectivos papéis globais e de projeto.
+ */
 export const OFFICIAL_LAGOS_TEAM: OfficialTeamMember[] = [
   // 1. Administradores (ADMIN_LAGOS)
   {
@@ -184,6 +202,9 @@ export const OFFICIAL_LAGOS_TEAM: OfficialTeamMember[] = [
   },
 ];
 
+/**
+ * Executa o provisionamento idempotente de usuários, projetos, configurações e bibliotecas padrão.
+ */
 export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string): Promise<SeededContext> {
   const passwordHash = hashPassword('Senha@123');
   const isVitest = process.env.VITEST === 'true';
@@ -437,7 +458,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
   const defaultVoice = ELEVENLABS_PTBR_VOICES[1]; // Voz Executiva Feminina (PT-BR)
   const sergipeVoice = ELEVENLABS_PTBR_VOICES[3]; // Voz Regional / Sotaque (PT-BR)
 
-  // FEBRABAN config + mapping + sheet connection
+  // Configuração, mapeamento de planilhas e conexão Google Sheets da FEBRABAN
   await withProjectContext(db, febrabanProject.id, async (tx) => {
     const existingCfg = await tx
       .select()
@@ -542,7 +563,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     }
   });
 
-  // Institucional Lagos config
+  // Configuração do projeto interno Institucional Lagos
   await withProjectContext(db, lagosInternalProject.id, async (tx) => {
     const existingCfg = await tx
       .select()
@@ -616,7 +637,7 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
     }
   });
 
-  // Governo de Sergipe config (100% via configuração, sem duplicar código!)
+  // Configuração do projeto Governo de Sergipe (100% via configuração, sem duplicar código)
   await withProjectContext(db, sergipeProject.id, async (tx) => {
     const existingCfg = await tx
       .select()
@@ -870,6 +891,9 @@ export async function runSeed(db: DatabaseClient, defaultDriveFolderId: string):
   };
 }
 
+/**
+ * Popula a série semanal modular de demonstração da FEBRABAN caso ainda não existam produções no projeto.
+ */
 export async function seedDemoSeriesIfEmpty(db: DatabaseClient, seeded: SeededContext) {
   await withProjectContext(db, seeded.febrabanProjectId, async (tx) => {
     const existing = await tx.select().from(productions).limit(1);
@@ -1094,7 +1118,7 @@ export async function seedDemoSeriesIfEmpty(db: DatabaseClient, seeded: SeededCo
   });
 }
 
-// CLI execution when run via `npm run seed`
+// Execução direta via linha de comando ao rodar `npm run seed`
 const isDirectCli =
   typeof process !== 'undefined' &&
   process.argv[1] &&

@@ -1,9 +1,17 @@
+/**
+ * Provedor de leitura, normalização e geração de planilhas (XLSX e CSV) da plataforma Lagos.
+ * Utiliza `exceljs` para ler pastas de trabalho Excel preservando fórmulas e erros de cálculo,
+ * além de suportar parsing de CSV (com detecção de delimitador `,` ou `;`) e geração de templates.
+ */
 import ExcelJSImport from 'exceljs';
 import type { SpreadsheetMapping } from '@lagos/shared';
 
 const ExcelJS =
   (ExcelJSImport as unknown as { default?: typeof ExcelJSImport }).default ?? ExcelJSImport;
 
+/**
+ * Representação normalizada de uma célula extraída de planilha XLSX, CSV ou Google Sheets.
+ */
 export interface ParsedCell {
   columnHeader: string;
   valueText: string;
@@ -14,21 +22,33 @@ export interface ParsedCell {
   hasFormulaError: boolean;
 }
 
+/**
+ * Linha de dados extraída de uma aba de planilha, indexada pelo nome do cabeçalho da coluna.
+ */
 export interface ParsedSheetRow {
   rowNumber: number;
   cells: Record<string, ParsedCell>;
 }
 
+/**
+ * Aba individual de uma planilha com seus cabeçalhos e linhas válidas.
+ */
 export interface ParsedSheet {
   name: string;
   headers: string[];
   rows: ParsedSheetRow[];
 }
 
+/**
+ * Estrutura unificada de pasta de trabalho retornada pelos parsers de planilha.
+ */
 export interface ParsedWorkbook {
   sheets: ParsedSheet[];
 }
 
+/**
+ * Converte strings numéricas no padrão brasileiro ou percentual em número finito (`null` se inválido).
+ */
 function parseNumeric(text: string): number | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
@@ -41,6 +61,9 @@ function parseNumeric(text: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+/**
+ * Normaliza valores heterogêneos do ExcelJS (fórmulas, richText, datas, primitivos) para `ParsedCell`.
+ */
 function normalizeCellValue(raw: unknown): Omit<ParsedCell, 'columnHeader'> {
   if (raw === null || raw === undefined) {
     return {
@@ -120,6 +143,9 @@ function normalizeCellValue(raw: unknown): Omit<ParsedCell, 'columnHeader'> {
   };
 }
 
+/**
+ * Faz o parsing de um buffer XLSX em memória extraindo abas, cabeçalhos da linha 1 e linhas preenchidas.
+ */
 export async function parseXlsxBuffer(buffer: Buffer): Promise<ParsedWorkbook> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
@@ -162,6 +188,9 @@ export async function parseXlsxBuffer(buffer: Buffer): Promise<ParsedWorkbook> {
   return { sheets };
 }
 
+/**
+ * Divide uma linha CSV respeitando aspas duplas escapadas e o delimitador detectado.
+ */
 function splitCsvLine(line: string, delimiter: string): string[] {
   const out: string[] = [];
   let cur = '';
@@ -186,6 +215,9 @@ function splitCsvLine(line: string, delimiter: string): string[] {
   return out;
 }
 
+/**
+ * Faz o parsing de um buffer CSV UTF-8 (com remoção opcional de BOM) detectando delimitador `;` ou `,`.
+ */
 export function parseCsvBuffer(buffer: Buffer, defaultSheetName = 'Indicadores'): ParsedWorkbook {
   const content = buffer.toString('utf8').replace(/^\uFEFF/, '');
   const lines = content.split(/\r?\n/).filter((l) => l.trim().length > 0);
@@ -217,6 +249,9 @@ export function parseCsvBuffer(buffer: Buffer, defaultSheetName = 'Indicadores')
   return { sheets: [{ name: defaultSheetName, headers, rows }] };
 }
 
+/**
+ * Gera uma planilha modelo (XLSX ou CSV) preenchida com o mapeamento de colunas e dados de exemplo.
+ */
 export async function generateSpreadsheetTemplate(params: {
   mapping: SpreadsheetMapping;
   format: 'xlsx' | 'csv';
@@ -260,6 +295,9 @@ export async function generateSpreadsheetTemplate(params: {
   return Buffer.from(arrBuf);
 }
 
+/**
+ * Constrói um buffer XLSX a partir de cabeçalhos e linhas tabulares (incluindo células com fórmula).
+ */
 export async function buildXlsxFromRows(
   sheetName: string,
   headers: string[],

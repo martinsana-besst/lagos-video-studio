@@ -1,6 +1,14 @@
+/**
+ * Definição de DDL idempotente, políticas de Row-Level Security (RLS) e contexto transacional
+ * por projeto na plataforma Lagos. Garante isolamento multi-tenant estrito no PostgreSQL
+ * através da role `lagos_app` (NOBYPASSRLS) e da variável de sessão `app.current_project_id`.
+ */
 import { sql } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 
+/**
+ * Lista de tabelas isoladas por `project_id` que recebem políticas RLS `tenant_isolation`.
+ */
 export const PROJECT_SCOPED_TABLES = [
   'project_configs',
   'productions',
@@ -23,6 +31,10 @@ export const PROJECT_SCOPED_TABLES = [
   'production_batches',
 ] as const;
 
+/**
+ * Script SQL idempotente que cria a role `lagos_app`, todas as tabelas e colunas evolutivas,
+ * concede permissões e habilita/força Row-Level Security nas tabelas vinculadas a projeto.
+ */
 export const INIT_SCHEMA_AND_RLS_SQL = `
 DO $$
 BEGIN
@@ -505,6 +517,9 @@ CREATE POLICY tenant_isolation ON ${tbl}
 ).join('\n')}
 `;
 
+/**
+ * Tipo da transação Drizzle passada ao callback de `withProjectContext`.
+ */
 export type DbTransaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
 /**
@@ -517,7 +532,9 @@ export async function withProjectContext<T>(
   fn: (tx: DbTransaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
+    // Ativa a role sem privilégio de bypass para que as políticas RLS sejam aplicadas
     await tx.execute(sql`SET LOCAL ROLE lagos_app`);
+    // Vincula o escopo da transação ao projeto autorizado na requisição
     await tx.execute(sql`SELECT set_config('app.current_project_id', ${projectId}, true)`);
     return fn(tx);
   });

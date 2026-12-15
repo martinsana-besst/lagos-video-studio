@@ -1,3 +1,14 @@
+/**
+ * Rotas de aprovação final humana, exportação para o Google Drive e entrega ao cliente.
+ *
+ * Regras de negócio e travas obrigatórias:
+ * - Aprovação humana final obrigatória (`FINAL_VIDEO`) antes de qualquer exportação (RF-V04), restrita a `canApproveFinalVideo`.
+ * - Validação de identidade visual dupla obrigatória (`assertDualBranding`).
+ * - Bloqueio estrito de avatar cartoon/anime em projetos de clientes e em subpastas externas (`assertAvatarAllowedForProject`, `assertExportSubfolderAllowedForAvatar`).
+ * - Roteamento automático por subpasta dentro da pasta raiz oficial do Google Drive (`resolveClientDriveSubfolderName` / `ensureClientSubfolder`).
+ * - Entrega para a pasta do cliente (`deliver-to-client`) bloqueada para projetos internos ou produções com avatar cartoon (`assertClientFolderDeliveryAllowed`).
+ * - Consultas e gravações protegidas por isolamento RLS (`withProjectContext`).
+ */
 import { desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -37,6 +48,9 @@ import type { DriveProvider } from '../providers/drive.provider.js';
 import type { StorageProvider } from '../providers/storage.provider.js';
 import { recordHistory } from '../services/history.service.js';
 
+/**
+ * Registra as rotas de aprovação final de vídeo, exportação para a pasta única do Drive e entrega ao cliente.
+ */
 export function registerExportRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -58,6 +72,7 @@ export function registerExportRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão: apenas Aprovador ou Administrador do Projeto podem aprovar o vídeo final
       if (!canApproveFinalVideo(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_FINAL_APPROVAL',
@@ -88,6 +103,7 @@ export function registerExportRoutes(
           .where(eq(renderJobs.id, parsed.data.renderJobId))
           .limit(1);
 
+        // Garante que a renderização esteja concluída e corresponda à versão atual do roteiro
         if (
           !renderJob ||
           renderJob.productionId !== productionId ||
@@ -152,7 +168,7 @@ export function registerExportRoutes(
     },
   );
 
-  // RF-E01 / RF-E03 / RF-E04: Botão "Exportação" -> Pasta única no Google Drive
+  // RF-E01 / RF-E03 / RF-E04: Exporta a produção aprovada para subpasta específica dentro da pasta única no Google Drive
   app.post(
     '/api/projects/:projectId/productions/:productionId/export',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -161,6 +177,7 @@ export function registerExportRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão por perfil para exportação
       if (!canExportProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_EXPORT',
@@ -244,6 +261,7 @@ export function registerExportRoutes(
         driveSubfolderName: project.driveSubfolderName,
       });
 
+      // Travas obrigatórias de domínio: co-branding duplo, permissão de avatar cartoon, roteamento de subpasta e aprovação final
       try {
         assertDualBranding(snapshot.cfg.brandKitJson);
         assertAvatarAllowedForProject({
@@ -312,7 +330,7 @@ export function registerExportRoutes(
               ? 'audio/wav'
               : 'video/mp4';
 
-      // Garante a subpasta do cliente dentro da pasta raiz oficial (GOOGLE_DRIVE_ROOT_FOLDER_ID)
+      // Garante a subpasta do cliente dentro da pasta raiz oficial (GOOGLE_DRIVE_ROOT_FOLDER_ID) e atualiza cache no projeto
       const rootFolderId =
         settings?.driveExportFolderId ||
         process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID ||
@@ -426,7 +444,7 @@ export function registerExportRoutes(
     },
   );
 
-  // RF-E06 a RF-E08 / RF-P06a: Mover da pasta única para a pasta do cliente e disparar entrega
+  // RF-E06 a RF-E08 / RF-P06a: Move o arquivo exportado da pasta única para a pasta do cliente e dispara entrega
   app.post(
     '/api/projects/:projectId/productions/:productionId/deliver-to-client',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -435,6 +453,7 @@ export function registerExportRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão por perfil para entrega ao cliente
       if (!canExportProduction(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_CLIENT_DELIVERY',
@@ -481,6 +500,7 @@ export function registerExportRoutes(
         snapshot.production.avatarMode ||
         'NONE') as AvatarMode;
 
+      // Trava obrigatória: bloqueia envio à pasta do cliente para projetos internos ou avatar cartoon/anime
       try {
         assertClientFolderDeliveryAllowed({
           isInternalProject: project.isInternal,

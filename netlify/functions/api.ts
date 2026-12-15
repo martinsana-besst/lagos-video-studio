@@ -1,10 +1,20 @@
+/**
+ * Adaptador Serverless (Netlify Functions) para a API da plataforma Lagos.
+ * Inicializa em memória (com cache entre invocações) a instância Fastify conectada ao
+ * banco PGlite/Postgres com seed automático, traduzindo Web Requests/Responses via `app.inject`.
+ */
 import { buildApp, type BuiltApp } from '../../apps/api/src/app.js';
 import { loadConfig } from '../../apps/api/src/config.js';
 import { createDatabase } from '../../apps/api/src/db/client.js';
 import { runSeed, seedDemoSeriesIfEmpty } from '../../apps/api/src/db/seed.js';
 
+// Cache de módulo para reutilizar a instância da aplicação Fastify entre invocações quentes
 let cachedAppPromise: Promise<BuiltApp> | null = null;
 
+/**
+ * Inicializa (ou retorna do cache) a aplicação Fastify configurada para execução
+ * em ambiente Netlify Functions, aplicando seed inicial e dados de demonstração.
+ */
 async function getApp(): Promise<BuiltApp> {
   if (!cachedAppPromise) {
     cachedAppPromise = (async () => {
@@ -33,11 +43,16 @@ async function getApp(): Promise<BuiltApp> {
   return cachedAppPromise;
 }
 
+/**
+ * Handler padrão da Netlify Function que encaminha requisições HTTP Web Standard
+ * para o servidor Fastify via injeção interna e converte a resposta de volta para `Response`.
+ */
 export default async function handler(req: Request): Promise<Response> {
   const { app } = await getApp();
   const url = new URL(req.url);
   const targetUrl = `${url.pathname}${url.search}`;
 
+  // Copia cabeçalhos da requisição removendo host e content-length para evitar conflitos no inject
   const headers: Record<string, string> = {};
   req.headers.forEach((value, key) => {
     const lower = key.toLowerCase();
@@ -46,6 +61,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
   });
 
+  // Lê o corpo binário apenas para métodos que aceitam payload
   let payload: Buffer | undefined;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     const arrayBuf = await req.arrayBuffer();
@@ -61,6 +77,7 @@ export default async function handler(req: Request): Promise<Response> {
     payload,
   });
 
+  // Reconstrói os cabeçalhos de resposta preservando múltiplos valores (ex.: Set-Cookie)
   const outHeaders = new Headers();
   for (const [key, val] of Object.entries(injected.headers)) {
     if (val === undefined) continue;

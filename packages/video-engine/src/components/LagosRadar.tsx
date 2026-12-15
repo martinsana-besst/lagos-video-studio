@@ -1,6 +1,12 @@
+/**
+ * @file Componente visual assinatura `LagosRadar` do Estúdio de Vídeos Automatizados Lagos.
+ * Desenha em SVG um radar tecnológico animado frame a frame via `useCurrentFrame()`, com
+ * varredura rotativa contínua, ponto central pulsante e nós numerados sincronizados por cue points.
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 
+/** Descritor de um ponto numerado posicionado no radar e ativado em determinado frame. */
 export interface LagosRadarNode {
   num: string;
   label?: string;

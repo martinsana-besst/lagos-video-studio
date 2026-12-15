@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Passo 2 (parte 2): Configuração de voz natural PT-BR, formato de saída, estilo visual,
+ * apresentador/avatar, auto-ducking e acompanhamento da fila de renderização.
+ */
 
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -71,6 +75,9 @@ interface Step3Props {
   onGoToApproval: () => void;
 }
 
+/**
+ * Painel de disparo e monitoramento da renderização de áudio, legendas e vídeo final.
+ */
 export function Step3VoiceRender({
   projectId,
   productionId,
@@ -110,6 +117,7 @@ export function Step3VoiceRender({
   const [error, setError] = useState<string | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
 
+  // Acompanha automaticamente o progresso do job ativo via polling a cada 1,5s
   const latestJob = renderJobs[0] ?? null;
   const isJobRunning =
     latestJob &&
@@ -123,6 +131,7 @@ export function Step3VoiceRender({
     return () => clearInterval(timer);
   }, [isJobRunning, onRefresh]);
 
+  /** Solicita à API uma amostra rápida da voz selecionada na velocidade atual da produção. */
   async function handlePreviewVoice() {
     setPreviewingVoice(true);
     setError(null);
@@ -163,6 +172,7 @@ export function Step3VoiceRender({
     }
   }
 
+  /** Enfileira um novo job de renderização com os parâmetros de voz, formato, estilo e avatar. */
   async function handleStartRender() {
     setBusy(true);
     setError(null);
@@ -200,6 +210,7 @@ export function Step3VoiceRender({
     }
   }
 
+  // Filtra opções permitidas pela configuração do workspace e trava avatar cartoon apenas para uso interno
   const availableStyles = VISUAL_STYLES.filter((s) => allowedStyles.includes(s));
   const availableFormats = OUTPUT_FORMATS.filter((f) => allowedFormats.includes(f));
   const canUseCartoon = Boolean(avatarEnabled && isInternalProject && allowInternalCartoonAvatar);

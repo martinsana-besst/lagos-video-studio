@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Página de autenticação do Estúdio Lagos.
+ * Oferece login padrão por e-mail/senha, atalho em 1 clique e lista de contas da equipe.
+ */
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -7,6 +11,7 @@ import { apiFetch, ApiError } from '@/lib/api';
 import { useLanguage } from '@/components/LanguageProvider';
 import { formatRole } from '@/lib/i18n';
 
+/** Contas pré-configuradas da equipe Lagos para acesso rápido no estúdio. */
 const DEMO_ACCOUNTS = [
   {
     label: 'Wanessa · Análise de Dados',
@@ -101,6 +106,9 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
+/**
+ * Tela de login com suporte à alternância de idioma PT/EN e feedback de erro.
+ */
 export default function LoginPage() {
   const router = useRouter();
   const { lang, setLang } = useLanguage();
@@ -109,6 +117,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Autentica a conta informada na API e redireciona para o painel inicial. */
   async function loginWithAccount(targetEmail: string, targetPassword = 'Senha@123') {
     setBusy(true);
     setError(null);
@@ -127,6 +136,7 @@ export default function LoginPage() {
     }
   }
 
+  /** Handler de envio do formulário tradicional de login. */
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     await loginWithAccount(email, password);

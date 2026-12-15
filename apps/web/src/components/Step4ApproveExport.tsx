@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Passos 3 e 4 do fluxo: Pré-visualização sincronizada (vídeo, áudio, legendas VTT/SRT,
+ * carrossel ou post), checklist de aprovação humana obrigatória e exportação para o Google Drive
+ * com roteamento por subpasta de cliente e entrega final.
+ */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -95,6 +100,9 @@ interface Step4Props {
   onGoToExport?: () => void;
 }
 
+/**
+ * Painel modular que exibe a revisão/aprovação final, a exportação para o Drive ou ambos.
+ */
 export function Step4ApproveExport({
   mode = 'all',
   projectId,
@@ -141,6 +149,7 @@ export function Step4ApproveExport({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Determina a subpasta automática de destino no Google Drive respeitando isolamento interno
   const isRenderReady = activeRenderJob && activeRenderJob.status === 'COMPLETED';
   const targetSubfolderName = resolveClientDriveSubfolderName({
     slug: projectSlug ?? '',
@@ -149,6 +158,7 @@ export function Step4ApproveExport({
     driveSubfolderName,
   });
 
+  // Quando o formato renderizado é CAROUSEL, busca os slides SVG para navegação interativa
   useEffect(() => {
     if (!isRenderReady || activeRenderJob?.outputFormat !== 'CAROUSEL') return;
     fetch(withAuthQuery(`/api/projects/${projectId}/productions/${productionId}/preview-video`), {
@@ -164,6 +174,7 @@ export function Step4ApproveExport({
       .catch(() => {});
   }, [isRenderReady, activeRenderJob?.id, activeRenderJob?.outputFormat, projectId, productionId]);
 
+  // Soma a duração total esperada com base nas faixas de narração geradas para cada cena
   const syncedScenesTotalSec = useMemo(() => {
     if (scenes.length === 0) return activeRenderJob?.durationSec ?? 0;
     return scenes.reduce((acc, sc) => {
@@ -173,6 +184,7 @@ export function Step4ApproveExport({
     }, 0);
   }, [scenes, audioTracks, activeRenderJob?.durationSec]);
 
+  // Monta a timeline proporcional ao tempo real do vídeo para permitir seek preciso por cena
   const sceneTimeline = useMemo(() => {
     if (scenes.length === 0) return [];
     const baseTotal = Math.max(1, syncedScenesTotalSec);
@@ -206,6 +218,7 @@ export function Step4ApproveExport({
     sceneTimeline[0] ??
     null;
 
+  /** Formata segundos inteiros no padrão MM:SS para exibição no player de revisão. */
   function formatSec(sec: number): string {
     const clean = Math.max(0, Math.floor(sec));
     const m = Math.floor(clean / 60);
@@ -213,6 +226,7 @@ export function Step4ApproveExport({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  /** Alterna reprodução e pausa do vídeo sincronizando estado mudo e volume. */
   function handleTogglePlay() {
     const v = videoRef.current;
     if (!v) return;
@@ -225,6 +239,7 @@ export function Step4ApproveExport({
     }
   }
 
+  /** Alterna áudio mudo mantendo o controle de volume consistente com o elemento `<video>`. */
   function handleToggleMute() {
     const v = videoRef.current;
     const nextMuted = !isMuted;
@@ -232,6 +247,7 @@ export function Step4ApproveExport({
     if (v) v.muted = nextMuted;
   }
 
+  /** Atualiza o nível de volume do player e desativa/ativa mudo automaticamente em 0. */
   function handleVolumeChange(nextVol: number) {
     setVolume(nextVol);
     const nextMuted = nextVol === 0;
@@ -242,6 +258,7 @@ export function Step4ApproveExport({
     }
   }
 
+  /** Posiciona o vídeo diretamente no início da cena clicada na timeline sincronizada. */
   function handleSeekToScene(startSec: number) {
     const v = videoRef.current;
     if (!v) return;
@@ -249,6 +266,7 @@ export function Step4ApproveExport({
     setCurrentTime(Math.max(0, startSec));
   }
 
+  /** Ajusta a velocidade de revisão do vídeo preservando o timbre natural da locução. */
   function handleReviewRateChange(nextRate: number) {
     const clean = clampSpeechRate(nextRate);
     setReviewPlaybackRate(clean);
@@ -260,6 +278,7 @@ export function Step4ApproveExport({
     }
   }
 
+  // Confirma se a aprovação humana final corresponde exatamente ao render e roteiro vigentes
   const isApprovedForCurrentRender = Boolean(
     finalApproval &&
       activeRenderJob &&
@@ -268,6 +287,7 @@ export function Step4ApproveExport({
       (productionStatus === 'FINAL_APPROVED' || productionStatus === 'EXPORTED'),
   );
 
+  /** Registra a aprovação humana final mediante checklist completo para liberar a exportação. */
   async function handleApproveFinal() {
     if (!activeRenderJob) return;
     setBusy(true);
@@ -307,6 +327,7 @@ export function Step4ApproveExport({
     }
   }
 
+  /** Exporta o arquivo final aprovado para a subpasta automática do cliente no Google Drive. */
   async function handleExport() {
     setBusy(true);
     setError(null);
@@ -335,6 +356,7 @@ export function Step4ApproveExport({
     }
   }
 
+  /** Despacha a entrega para a pasta dedicada do cliente (bloqueado em produções internas). */
   async function handleDeliverToClient(exportRecordId: string) {
     setBusy(true);
     setError(null);

@@ -1,7 +1,15 @@
+/**
+ * Serviço de análise comparativa e cálculo de tendências da plataforma Lagos.
+ * Compara a produção atual com produções anteriores da mesma periodicidade,
+ * classifica a direção das séries históricas e gera séries intra-período (semanal/trimestral).
+ */
 import { and, asc, eq, ne } from 'drizzle-orm';
 import type { DbTransaction } from '../db/rls.js';
 import { extractedIndicators, productions } from '../db/schema.js';
 
+/**
+ * Métrica comparativa entre o período atual e o período imediatamente anterior.
+ */
 export interface ComparisonMetric {
   indicatorKey: string;
   label: string;
@@ -11,6 +19,9 @@ export interface ComparisonMetric {
   numericDeltaPct: number;
 }
 
+/**
+ * Tendência calculada sobre uma série temporal com direção classificada e texto explicativo.
+ */
 export interface TrendMetric {
   metric: string;
   direction: 'UPWARD' | 'DOWNWARD' | 'STABLE' | 'VOLATILE';
@@ -18,6 +29,9 @@ export interface TrendMetric {
   points: Array<{ label: string; value: number }>;
 }
 
+/**
+ * Classifica a direção predominante de uma série numérica em UPWARD, DOWNWARD, STABLE ou VOLATILE.
+ */
 function classifyDirection(values: number[]): 'UPWARD' | 'DOWNWARD' | 'STABLE' | 'VOLATILE' {
   if (values.length < 2) return 'STABLE';
   const first = values[0];
@@ -41,10 +55,17 @@ function classifyDirection(values: number[]): 'UPWARD' | 'DOWNWARD' | 'STABLE' |
   return pct > 0 ? 'UPWARD' : 'DOWNWARD';
 }
 
+/**
+ * Formata valores numéricos arredondados seguindo o padrão brasileiro (pt-BR).
+ */
 function formatPtBrNumber(num: number): string {
   return Math.round(num).toLocaleString('pt-BR');
 }
 
+/**
+ * Calcula comparativos período-a-período e tendências históricas e intra-período
+ * para a produção informada, retornando também o ID da produção anterior de referência.
+ */
 export async function computeComparisonsAndTrends(
   tx: DbTransaction,
   params: {
@@ -71,7 +92,7 @@ export async function computeComparisonsAndTrends(
     )
     .orderBy(asc(productions.periodStart), asc(productions.createdAt));
 
-  // Filter peers that actually have indicators extracted
+  // Filtra apenas produções pares que já possuam indicadores extraídos
   const peersWithIndicators: Array<{
     production: typeof productions.$inferSelect;
     indicators: Array<typeof extractedIndicators.$inferSelect>;
@@ -118,7 +139,7 @@ export async function computeComparisonsAndTrends(
       }
     }
 
-    // Multi-period historical trend series for mentions_volume
+    // Série histórica multi-período para volume de menções
     const historicalPoints = peersWithIndicators
       .map((p) => ({
         label: p.production.referencePeriod,
@@ -146,7 +167,7 @@ export async function computeComparisonsAndTrends(
     }
   }
 
-  // Intra-period series (Seg->Dom for weekly or Month 1->3 for quarterly)
+  // Série intra-período (Seg->Dom para semanal ou Mês 1->3 para trimestral)
   if (params.intraPeriodSeries && params.intraPeriodSeries.length >= 2) {
     const vals = params.intraPeriodSeries.map((s) => s.mentions);
     const dir = classifyDirection(vals);

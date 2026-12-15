@@ -1,3 +1,8 @@
+/**
+ * @file Cena de alertas críticos, riscos/oportunidades e radar narrativo (`CriticalAlertsScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Suporta dois layouts: modo `NARRATIVE_RADAR` com ativação sequencial de pontos no `LagosRadar`,
+ * e modo comparativo de 2 colunas separando Riscos & Alertas (magenta) de Oportunidades (ciano).
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -50,6 +55,7 @@ export const CriticalAlertsScene: React.FC<SceneProps> = ({
     scene.sceneType === 'NARRATIVE_RADAR' || (narrativeItems && narrativeItems.length > 0);
 
   if (isNarrativeRadarMode) {
+    // Mapeia até 4 narrativas para coordenadas polares e frames de ativação no radar
     const items = (narrativeItems && narrativeItems.length > 0 ? narrativeItems : alerts).slice(0, 4);
     const angles = [32, 118, 214, 305];
     const radii = [0.76, 0.58, 0.82, 0.64];

@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Página de configurações do workspace de cliente.
+ * Gerencia identidade visual (co-branding obrigatório), periodicidades, voz ElevenLabs,
+ * regras de completude/validação, avatares, mapeamento de planilhas, Google Sheets e conectores de API.
+ */
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -18,6 +23,9 @@ import { SecurityFooter, TopNavbar, type CurrentUser } from '@/components/TopNav
 import { useLanguage } from '@/components/LanguageProvider';
 import { formatOutputFormat, formatPeriodicity, formatVisualStyle } from '@/lib/i18n';
 
+/**
+ * Formulários de configuração completa e integrações de dados de um cliente.
+ */
 export default function ProjectSettingsPage({
   params,
 }: {
@@ -120,6 +128,7 @@ export default function ProjectSettingsPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
+  // Carrega metadados do projeto, configurações, mapeamento de planilha, links Sheets e conectores
   useEffect(() => {
     async function load() {
       try {
@@ -184,6 +193,7 @@ export default function ProjectSettingsPage({
     void load();
   }, [projectId, router]);
 
+  /** Persiste alterações de metadados cadastrais e regras operacionais do cliente. */
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!config) return;
@@ -229,6 +239,7 @@ export default function ProjectSettingsPage({
     }
   }
 
+  /** Registra um novo conector de API referenciando credenciais apenas por variável de ambiente. */
   async function handleAddConnector(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
@@ -255,6 +266,7 @@ export default function ProjectSettingsPage({
     }
   }
 
+  /** Sincroniza manualmente o conector selecionado gerando ou atualizando uma produção. */
   async function handleSyncConnector(connectorId: string) {
     setMsg(null);
     setErrMsg(null);
@@ -271,6 +283,7 @@ export default function ProjectSettingsPage({
     }
   }
 
+  /** Atualiza o mapeamento esperado de aba e colunas para importação de planilhas. */
   async function handleSaveMapping(e: React.FormEvent) {
     e.preventDefault();
     if (!mapping) return;
@@ -287,6 +300,7 @@ export default function ProjectSettingsPage({
     }
   }
 
+  /** Autoriza um novo link do Google Sheets para uso exclusivo neste cliente. */
   async function handleAddSheetConnection(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);

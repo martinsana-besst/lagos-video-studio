@@ -1,3 +1,8 @@
+/**
+ * Definição do schema relacional do PostgreSQL via Drizzle ORM para a plataforma Lagos.
+ * Declara tabelas globais (usuários, configurações do sistema, projetos e vínculos)
+ * e todas as tabelas escopadas por `project_id` protegidas por Row-Level Security (RLS).
+ */
 import {
   boolean,
   doublePrecision,
@@ -17,6 +22,9 @@ import type {
   VoiceConfig,
 } from '@lagos/shared';
 
+/**
+ * Usuários cadastrados na plataforma Lagos e seus papéis globais.
+ */
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -27,6 +35,9 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Configurações globais do sistema (pasta raiz oficial no Google Drive e marca Lagos).
+ */
 export const systemSettings = pgTable('system_settings', {
   id: text('id').primaryKey(),
   driveExportFolderId: text('drive_export_folder_id').notNull(),
@@ -36,6 +47,9 @@ export const systemSettings = pgTable('system_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Projetos (clientes ou iniciativas internas) gerenciados no estúdio Lagos.
+ */
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   slug: text('slug').notNull().unique(),
@@ -53,6 +67,9 @@ export const projects = pgTable('projects', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Vínculo N:N entre usuários e projetos definindo o papel RBAC em cada contexto.
+ */
 export const projectMemberships = pgTable(
   'project_memberships',
   {
@@ -69,8 +86,11 @@ export const projectMemberships = pgTable(
   (table) => [uniqueIndex('project_memberships_proj_user_idx').on(table.projectId, table.userId)],
 );
 
-// --- PROJECT-SCOPED TABLES (PROTECTED BY POSTGRESQL ROW-LEVEL SECURITY) ---
+// --- TABELAS ESCOPADAS POR PROJETO (PROTEGIDAS POR ROW-LEVEL SECURITY DO POSTGRESQL) ---
 
+/**
+ * Configurações editoriais, visuais, de voz, avatar e validação específicas de cada projeto.
+ */
 export const projectConfigs = pgTable('project_configs', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -101,6 +121,9 @@ export const projectConfigs = pgTable('project_configs', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Produções audiovisuais/editoriais (mensais, semanais, trimestrais ou avulsas) de um projeto.
+ */
 export const productions = pgTable('productions', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -133,6 +156,9 @@ export const productions = pgTable('productions', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Documentos PDF de origem enviados para uma produção, com páginas e segmentos extraídos.
+ */
 export const sourceDocuments = pgTable('source_documents', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -168,6 +194,9 @@ export const sourceDocuments = pgTable('source_documents', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Indicadores quantitativos e qualitativos extraídos e travados na fonte (PDF ou planilha).
+ */
 export const extractedIndicators = pgTable('extracted_indicators', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -198,6 +227,9 @@ export const extractedIndicators = pgTable('extracted_indicators', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Histórico de execuções das regras de validação de dados e consistência da produção.
+ */
 export const validationRuns = pgTable('validation_runs', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -223,6 +255,9 @@ export const validationRuns = pgTable('validation_runs', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Associação de produções mensais de origem usadas para consolidação de relatórios trimestrais.
+ */
 export const productionSources = pgTable('production_sources', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -239,6 +274,9 @@ export const productionSources = pgTable('production_sources', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Métricas analíticas consolidadas, completude temporal, comparativos e tendências da produção.
+ */
 export const productionAnalytics = pgTable('production_analytics', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -291,6 +329,9 @@ export const productionAnalytics = pgTable('production_analytics', {
   computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Mapeamento de colunas e política de fórmulas para ingestão de planilhas do projeto.
+ */
 export const projectSpreadsheetMappings = pgTable('project_spreadsheet_mappings', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -302,6 +343,9 @@ export const projectSpreadsheetMappings = pgTable('project_spreadsheet_mappings'
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Conexões cadastradas com planilhas do Google Sheets vinculadas ao projeto.
+ */
 export const projectSheetConnections = pgTable(
   'project_sheet_connections',
   {
@@ -321,6 +365,9 @@ export const projectSheetConnections = pgTable(
   ],
 );
 
+/**
+ * Registro de importações de planilhas (XLSX/CSV/Google Sheets), problemas e linhas extraídas.
+ */
 export const spreadsheetImports = pgTable('spreadsheet_imports', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -372,6 +419,9 @@ export const spreadsheetImports = pgTable('spreadsheet_imports', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Versões de roteiro geradas por IA ou editadas manualmente para uma produção.
+ */
 export const scriptVersions = pgTable('script_versions', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -395,6 +445,9 @@ export const scriptVersions = pgTable('script_versions', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Fila e histórico de jobs de renderização (áudio TTS, Remotion/FFmpeg e artefatos).
+ */
 export const renderJobs = pgTable('render_jobs', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -453,6 +506,9 @@ export const renderJobs = pgTable('render_jobs', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Registros formais de aprovação ou solicitação de ajustes em roteiro e renderização final.
+ */
 export const approvals = pgTable('approvals', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -475,6 +531,9 @@ export const approvals = pgTable('approvals', {
   decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Histórico de exportações e entregas externas no Google Drive (pasta da empresa e do cliente).
+ */
 export const exportRecords = pgTable('export_records', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -507,6 +566,9 @@ export const exportRecords = pgTable('export_records', {
   exportedAt: timestamp('exported_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Trilha de auditoria de alterações realizadas em projetos e produções.
+ */
 export const changeHistory = pgTable('change_history', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -524,8 +586,11 @@ export const changeHistory = pgTable('change_history', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-// --- ETAPA 4 & 5: LIBRARIES, COST LEDGER, CONNECTORS, SCHEDULES & BATCHES ---
+// --- ETAPAS 4 E 5: BIBLIOTECAS, RAZÃO DE CUSTOS, CONECTORES, AGENDAMENTOS E LOTES ---
 
+/**
+ * Biblioteca reutilizável de kits de marca (Brand Kits) globais ou por projeto.
+ */
 export const brandKitLibrary = pgTable('brand_kit_library', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -538,6 +603,9 @@ export const brandKitLibrary = pgTable('brand_kit_library', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Biblioteca reutilizável de templates estruturais de cenas por estilo e formato.
+ */
 export const templateLibrary = pgTable('template_library', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -556,6 +624,9 @@ export const templateLibrary = pgTable('template_library', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Razão de custos estimados por operação e provedor externo (IA, TTS, HeyGen, Render).
+ */
 export const costLedgerEntries = pgTable('cost_ledger_entries', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -572,6 +643,9 @@ export const costLedgerEntries = pgTable('cost_ledger_entries', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Conectores de dados externos (REST/JSON) configurados para sincronização automática no projeto.
+ */
 export const projectDataConnectors = pgTable('project_data_connectors', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -591,6 +665,9 @@ export const projectDataConnectors = pgTable('project_data_connectors', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Agendamentos recorrentes (cron) para criação e execução automatizada de produções.
+ */
 export const productionSchedules = pgTable('production_schedules', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')
@@ -611,6 +688,9 @@ export const productionSchedules = pgTable('production_schedules', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Lotes de geração em massa de produções e acompanhamento do progresso por item.
+ */
 export const productionBatches = pgTable('production_batches', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id')

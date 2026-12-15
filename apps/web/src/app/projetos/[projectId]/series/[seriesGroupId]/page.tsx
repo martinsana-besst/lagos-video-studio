@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Painel de gerenciamento da Série Modular de 5 vídeos executivos.
+ * Permite aprovar os 5 roteiros em conjunto, configurar Versão A/B e proporção,
+ * disparar renderização em lote com polling de progresso e registrar aprovação final em lote.
+ */
 
 import { use, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -75,6 +80,9 @@ interface SeriesDetailPayload {
   videos: SeriesVideoItem[];
 }
 
+/**
+ * Tela dedicada ao acompanhamento e aprovação conjunta de um pacote modular de 5 vídeos.
+ */
 export default function SeriesPackagePage({
   params,
 }: {
@@ -103,6 +111,7 @@ export default function SeriesPackagePage({
   const [dataVerified, setDataVerified] = useState(false);
   const [brandVerified, setBrandVerified] = useState(false);
 
+  /** Carrega detalhes do pacote de 5 vídeos e sincroniza preferências iniciais de renderização. */
   const load = useCallback(async () => {
     try {
       const [me, detail] = await Promise.all([
@@ -129,6 +138,7 @@ export default function SeriesPackagePage({
     void load();
   }, [load]);
 
+  // Detecta se algum vídeo do pacote está em fila ou renderizando para manter polling ativo
   const anyRendering = Boolean(
     data?.videos.some(
       (v) =>
@@ -139,12 +149,14 @@ export default function SeriesPackagePage({
     ),
   );
 
+  // Atualiza o progresso dos 5 vídeos a cada 2s enquanto houver processamento ativo
   useEffect(() => {
     if (!anyRendering) return;
     const timer = setInterval(() => void load(), 2000);
     return () => clearInterval(timer);
   }, [anyRendering, load]);
 
+  /** Aprova simultaneamente os 5 roteiros da série para liberar a renderização em lote. */
   async function handleApproveAllScripts() {
     setBusy(true);
     setError(null);
@@ -162,6 +174,7 @@ export default function SeriesPackagePage({
     }
   }
 
+  /** Enfileira a renderização dos 5 vídeos compartilhando voz, estilo, proporção e versão A/B. */
   async function handleRenderAll() {
     setBusy(true);
     setError(null);
@@ -190,6 +203,7 @@ export default function SeriesPackagePage({
     }
   }
 
+  /** Registra a aprovação humana final em lote após a conferência dos 5 vídeos renderizados. */
   async function handleBatchFinalApprove() {
     setBusy(true);
     setError(null);

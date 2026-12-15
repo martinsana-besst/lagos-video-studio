@@ -1,3 +1,14 @@
+/**
+ * Rotas de séries modulares de 5 vídeos (1 resumo geral + 4 aprofundamentos temáticos).
+ *
+ * Regras de negócio e travas obrigatórias:
+ * - Geração (`generate-series`) exige validação prévia aprovada na produção base e permissão `canEditProduction` (RF-04 / RF-R03).
+ * - Aprovação em lote dos roteiros (`approve-all-scripts`) exige `canApproveScript` (RF-05).
+ * - Renderização em lote (`render-all`) exige `canEditProduction`, roteiros aprovados, co-branding duplo (`assertDualBranding`)
+ *   e trava de avatar cartoon exclusiva para projetos internos (`assertAvatarAllowedForProject`, RF-07).
+ * - Aprovação final em lote (`approve-batch`) exige `canApproveFinalVideo` e todos os 5 jobs com status `COMPLETED` (RF-08).
+ * - Isolamento multi-tenant via RLS (`withProjectContext`).
+ */
 import { randomUUID } from 'node:crypto';
 import { asc, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -33,6 +44,9 @@ import { recordProjectCost } from '../services/cost-tracker.service.js';
 import { recordHistory } from '../services/history.service.js';
 import type { RenderQueueService } from '../services/render-queue.service.js';
 
+/**
+ * Registra as rotas de criação, consulta, aprovação de roteiros, renderização e aprovação final em lote de séries modulares.
+ */
 export function registerSeriesRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -162,6 +176,7 @@ export function registerSeriesRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para gerar pacote modular de série
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_GENERATE_SERIES', message: 'Sem permissão para gerar pacote modular.' });
       }
@@ -375,6 +390,7 @@ export function registerSeriesRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { seriesGroupId } = request.params as { seriesGroupId: string };
 
+      // Validação de permissão: apenas Aprovador ou Administrador do Projeto aprovam roteiros da série
       if (!canApproveScript(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_APPROVE_SCRIPT',
@@ -441,6 +457,7 @@ export function registerSeriesRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { seriesGroupId } = request.params as { seriesGroupId: string };
 
+      // Validação de permissão para enfileirar renderização em lote
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_RENDER', message: 'Sem permissão para renderizar série.' });
       }
@@ -450,6 +467,7 @@ export function registerSeriesRoutes(
         return reply.status(400).send({ code: 'VALIDATION_ERROR', issues: parsed.error.issues });
       }
 
+      // Trava obrigatória: bloqueia avatar cartoon/anime em projetos externos de clientes
       if (parsed.data.avatarMode === 'CARTOON_ANIME' && !project.isInternal) {
         assertAvatarAllowedForProject({
           isInternalProject: project.isInternal,
@@ -566,6 +584,7 @@ export function registerSeriesRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { seriesGroupId } = request.params as { seriesGroupId: string };
 
+      // Validação de permissão: apenas Aprovador ou Administrador do Projeto podem aprovar vídeos finais em lote
       if (!canApproveFinalVideo(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_APPROVE_FINAL',

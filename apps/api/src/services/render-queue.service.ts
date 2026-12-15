@@ -1,3 +1,9 @@
+/**
+ * Serviço de fila e orquestração de renderização audiovisual da plataforma Lagos.
+ * Coordena síntese de áudio TTS (ElevenLabs) com controle de `speechRate`, geração opcional
+ * de avatar (HeyGen), renderização de vídeo via Remotion + mixagem FFmpeg, geração de peças
+ * estáticas/carrossel (SVG/JSON) e faixa contínua de áudio WAV com co-branding obrigatório.
+ */
 import { eq } from 'drizzle-orm';
 import {
   assertDualBranding,
@@ -31,6 +37,10 @@ import type { VideoRendererProvider } from '../providers/renderer.provider.js';
 import { recordProjectCost } from './cost-tracker.service.js';
 import { recordHistory } from './history.service.js';
 
+/**
+ * Fila sequencial em memória para execução de jobs de renderização multi-formato com atualização
+ * de progresso em tempo real e registro de custos FinOps e auditoria.
+ */
 export class RenderQueueService {
   private queue: Array<{
     renderJobId: string;
@@ -49,6 +59,9 @@ export class RenderQueueService {
     private readonly heygen?: HeyGenProvider,
   ) {}
 
+  /**
+   * Enfileira um novo job de renderização e inicia o processamento caso a fila esteja ociosa.
+   */
   enqueue(task: {
     renderJobId: string;
     projectId: string;
@@ -61,12 +74,18 @@ export class RenderQueueService {
     }
   }
 
+  /**
+   * Aguarda a conclusão de todos os jobs atualmente pendentes na fila.
+   */
   async waitForIdle(): Promise<void> {
     if (this.activePromise) {
       await this.activePromise;
     }
   }
 
+  /**
+   * Drena a fila sequencialmente garantindo que apenas um job execute por vez nesta instância.
+   */
   private async drainQueue(): Promise<void> {
     this.isProcessing = true;
     try {
@@ -80,6 +99,9 @@ export class RenderQueueService {
     }
   }
 
+  /**
+   * Atualiza parcialmente o status, progresso ou mensagem de etapa do job no banco de dados.
+   */
   private async updateJobProgress(
     projectId: string,
     renderJobId: string,
@@ -90,6 +112,11 @@ export class RenderQueueService {
     });
   }
 
+  /**
+   * Executa o pipeline completo de um job: carrega contexto, valida co-branding, gera narração
+   * cena a cena com speechRate, prepara avatar, renderiza o artefato final (Remotion/FFmpeg,
+   * SVG, JSON ou WAV), contabiliza custos e marca a produção como pronta para revisão.
+   */
   private async processJob(task: {
     renderJobId: string;
     projectId: string;
@@ -121,6 +148,7 @@ export class RenderQueueService {
         .from(projects)
         .where(eq(projects.id, projectId));
 
+      // Garante presença das regras obrigatórias de identidade dupla (Cliente + Lagos)
       assertDualBranding(context.config.brandKitJson);
 
       await withProjectContext(this.db, projectId, async (tx) => {
@@ -147,6 +175,7 @@ export class RenderQueueService {
       const lightPresenceMode = (context.job.lightPresenceMode ?? 'AUDIO_WAVE') as LightPresenceMode;
       const scenes = context.script.scenesJson;
       const effectiveScenes = scenes.map((s) => ({ ...s }));
+      // Aplica fallback seguro e limites válidos para a taxa de velocidade da fala (speechRate)
       const jobSpeechRate = clampSpeechRate(
         context.job.speechRate ?? context.production.speechRate ?? 1.0,
       );
@@ -167,6 +196,7 @@ export class RenderQueueService {
         targetDurationSec: number;
       }> = [];
 
+      // Para formatos com áudio, sintetiza cada cena ajustando a duração final à fala real
       let totalAudioChars = 0;
       if (outputFormat !== 'POST' && outputFormat !== 'CAROUSEL') {
         for (let i = 0; i < effectiveScenes.length; i++) {
@@ -240,6 +270,7 @@ export class RenderQueueService {
         });
       }
 
+      // Prepara faixa opcional de apresentador virtual via HeyGen e contabiliza segundos consumidos
       let heygenVideoUrl: string | null = null;
       if (avatarMode !== 'NONE' && this.heygen) {
         const hgRes = await this.heygen.preparePresenterTrack({
@@ -286,6 +317,7 @@ export class RenderQueueService {
       let finalResolution = `${targetDims.width}x${targetDims.height}`;
       let finalFps = 30;
 
+      // Ramificação por formato de saída: Vídeo/Motion (Remotion + FFmpeg), Post (SVG), Carrossel (JSON+SVG) ou Áudio (WAV)
       if (outputFormat === 'VIDEO' || outputFormat === 'MOTION') {
         await this.updateJobProgress(projectId, renderJobId, {
           status: 'RENDERING_VIDEO',

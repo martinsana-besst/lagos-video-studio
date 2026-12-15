@@ -1,5 +1,11 @@
+/**
+ * Dicionários de internacionalização (PT-BR e EN) e formatadores legíveis
+ * para códigos de status, ações de auditoria, papéis, formatos, estilos e cenas.
+ */
+
 export type Language = 'pt' | 'en';
 
+/** Mapeamento de códigos internos de status do fluxo para rótulos amigáveis. */
 export const STATUS_LABELS: Record<string, { pt: string; en: string }> = {
   DRAFT_UPLOAD: { pt: 'Aguardando dados', en: 'Awaiting data' },
   ANALYZED: { pt: 'Dados analisados', en: 'Data analyzed' },
@@ -35,6 +41,7 @@ export const STATUS_LABELS: Record<string, { pt: string; en: string }> = {
   DELIVERED_TO_CLIENT: { pt: 'Entregue ao cliente', en: 'Delivered to client' },
 };
 
+/** Mapeamento de ações registradas na trilha de auditoria e histórico. */
 export const ACTION_TYPE_LABELS: Record<string, { pt: string; en: string }> = {
   PRODUCTION_CREATED: { pt: 'Produção criada', en: 'Production created' },
   PRODUCTION_DELETED: { pt: 'Produção excluída', en: 'Production deleted' },
@@ -60,6 +67,7 @@ export const ACTION_TYPE_LABELS: Record<string, { pt: string; en: string }> = {
   CLIENT_DELIVERY_BLOCKED: { pt: 'Entrega ao cliente bloqueada', en: 'Client delivery blocked' },
 };
 
+/** Mapeamento dos papéis de acesso globais e por workspace de cliente. */
 export const ROLE_LABELS: Record<string, { pt: string; en: string }> = {
   ADMIN_LAGOS: { pt: 'Administrador Lagos', en: 'Lagos Admin' },
   GESTAO_PROJETOS: { pt: 'Gestão de Projetos', en: 'Project Management' },
@@ -71,6 +79,7 @@ export const ROLE_LABELS: Record<string, { pt: string; en: string }> = {
   USER: { pt: 'Analista', en: 'Analyst' },
 };
 
+/** Rótulos traduzidos para periodicidades, formatos, estilos visuais, avatares e tipos de cena. */
 export const PERIODICITY_LABELS: Record<string, { pt: string; en: string }> = {
   MONTHLY: { pt: 'Mensal', en: 'Monthly' },
   WEEKLY: { pt: 'Semanal', en: 'Weekly' },
@@ -122,51 +131,61 @@ export const CATEGORY_LABELS: Record<string, { pt: string; en: string }> = {
   'A DEFINIR': { pt: 'A DEFINIR', en: 'PENDING SETUP' },
 };
 
+/** Traduz um código de status para o idioma ativo, com fallback legível. */
 export function formatStatus(code: string | null | undefined, lang: Language): string {
   if (!code) return '—';
   return STATUS_LABELS[code]?.[lang] ?? code.replace(/_/g, ' ').toLowerCase();
 }
 
+/** Traduz um tipo de ação da linha do tempo de auditoria para o idioma ativo. */
 export function formatActionType(code: string | null | undefined, lang: Language): string {
   if (!code) return '—';
   return ACTION_TYPE_LABELS[code]?.[lang] ?? code.replace(/_/g, ' ');
 }
 
+/** Traduz um papel de usuário (global ou por projeto) para o idioma ativo. */
 export function formatRole(code: string | null | undefined, lang: Language): string {
   if (!code) return '';
   return ROLE_LABELS[code]?.[lang] ?? code;
 }
 
+/** Traduz a periodicidade da produção para o idioma ativo. */
 export function formatPeriodicity(code: string | null | undefined, lang: Language): string {
   if (!code) return '—';
   return PERIODICITY_LABELS[code]?.[lang] ?? code;
 }
 
+/** Traduz o formato de saída (Vídeo, Motion, Post, Carrossel, Áudio). */
 export function formatOutputFormat(code: string | null | undefined, lang: Language): string {
   if (!code) return 'VÍDEO';
   return OUTPUT_FORMAT_LABELS[code]?.[lang] ?? code;
 }
 
+/** Traduz o estilo visual configurado para o vídeo. */
 export function formatVisualStyle(code: string | null | undefined, lang: Language): string {
   if (!code) return 'Institucional';
   return VISUAL_STYLE_LABELS[code]?.[lang] ?? code;
 }
 
+/** Traduz o modo de apresentador/avatar selecionado. */
 export function formatAvatarMode(code: string | null | undefined, lang: Language): string {
   if (!code) return AVATAR_MODE_LABELS.NONE[lang];
   return AVATAR_MODE_LABELS[code]?.[lang] ?? code;
 }
 
+/** Traduz o tipo estrutural da cena do roteiro. */
 export function formatSceneType(code: string | null | undefined, lang: Language): string {
   if (!code) return '—';
   return SCENE_TYPE_LABELS[code]?.[lang] ?? code;
 }
 
+/** Traduz o rótulo de categoria do workspace normalizando para maiúsculas. */
 export function formatCategoryLabel(code: string | null | undefined, lang: Language): string {
   if (!code) return '';
   return CATEGORY_LABELS[code.toUpperCase()]?.[lang] ?? code;
 }
 
+/** Textos fixos compartilhados entre barra superior, rodapé e telas principais. */
 export const UI_TEXT = {
   pt: {
     brandSubtitle: 'LAGOS DATA INTELLIGENCE',

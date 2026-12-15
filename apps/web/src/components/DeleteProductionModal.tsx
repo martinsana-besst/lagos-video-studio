@@ -1,4 +1,7 @@
 'use client';
+/**
+ * Modal de confirmação para exclusão permanente de uma produção e seus arquivos renderizados.
+ */
 
 import { useState } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
@@ -14,6 +17,9 @@ interface DeleteProductionModalProps {
   onDeleted: () => void | Promise<void>;
 }
 
+/**
+ * Exibe diálogo acessível de confirmação antes de disparar a exclusão na API.
+ */
 export function DeleteProductionModal({
   open,
   projectId,
@@ -28,6 +34,7 @@ export function DeleteProductionModal({
 
   if (!open) return null;
 
+  /** Confirma a remoção da produção via API e notifica o componente pai para atualizar a listagem. */
   async function handleConfirmDelete() {
     setBusy(true);
     setError(null);

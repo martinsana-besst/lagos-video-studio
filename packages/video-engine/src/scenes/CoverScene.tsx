@@ -1,3 +1,8 @@
+/**
+ * @file Cena de abertura (`CoverScene`) do Estúdio de Vídeos Automatizados Lagos.
+ * Exibe a identificação do cliente, periodicidade do relatório, título principal animado por mola (spring),
+ * barra gradiente e o componente `LagosRadar` à direita.
+ */
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { BrandKit, Periodicity, ScriptScene, VisualStyle } from '@lagos/shared';
@@ -15,6 +20,7 @@ interface SceneProps {
   sceneDurationInFrames?: number;
 }
 
+/** Mapeamento da periodicidade da produção para o subtítulo institucional de capa. */
 const PERIODICITY_TITLE: Record<Periodicity, string> = {
   MONTHLY: 'RELATÓRIO DE ENTREGAS · MENSAL',
   WEEKLY: 'RELATÓRIO DE ENTREGAS · SEMANAL',
@@ -23,6 +29,10 @@ const PERIODICITY_TITLE: Record<Periodicity, string> = {
   ON_DEMAND: 'RELATÓRIO DE ENTREGAS · SOB DEMANDA',
 };
 
+/**
+ * Cena 1 (Capa): anima entrada sequencial do kicker, título, linha divisória gradiente,
+ * subtítulo do período e radar institucional sincronizados com os cue points da cena.
+ */
 export const CoverScene: React.FC<SceneProps> = ({
   scene,
   clientName,
@@ -37,6 +47,7 @@ export const CoverScene: React.FC<SceneProps> = ({
   const palette = getStylePalette(visualStyle, brandKit);
   const { cue } = createSceneCueCalculator(sceneDurationInFrames, fps);
 
+  // Animações escalonadas em spring para entrada progressiva dos elementos de capa
   const kickerSpring = spring({ frame, fps, config: { damping: 18, stiffness: 100 } });
   const titleSpring = spring({ frame: Math.max(0, frame - cue(0.06)), fps, config: { damping: 17, stiffness: 90 } });
   const subSpring = spring({ frame: Math.max(0, frame - cue(0.18)), fps, config: { damping: 18, stiffness: 95 } });

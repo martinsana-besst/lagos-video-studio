@@ -1,3 +1,14 @@
+/**
+ * Rotas de configuração, geração de modelo, conexão com Google Sheets e importação/validação de planilhas.
+ *
+ * Regras de negócio e segurança:
+ * - Todos os endpoints exigem autenticação (`requireAuth`), acesso ao projeto (`requireProjectAccess`) e isolamento RLS (`withProjectContext`).
+ * - Configuração de mapeamento (`PUT .../spreadsheet-mapping`) e autorização de links Google Sheets (`POST .../sheet-connections`)
+ *   são restritas a Administrador do Projeto ou Admin Lagos (`canConfigureProject`).
+ * - Upload de arquivos `.xlsx`/`.csv`, importação do Google Sheets e confirmação de avisos exigem `canEditProduction`.
+ * - Conexões Google Sheets são estritamente vinculadas à lista autorizada do projeto (RF-D01c).
+ * - Importações com status `INVALID_BLOCKED` retornam HTTP 422 e impedem avanço para geração de roteiro.
+ */
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -32,6 +43,9 @@ import { rebuildProductionSourcesAndAnalytics } from '../services/consolidation.
 import { recordHistory } from '../services/history.service.js';
 import { validateParsedWorkbook } from '../services/spreadsheet-validation.service.js';
 
+/**
+ * Registra as rotas de mapeamento de planilhas, download de modelo padrão, conexões Google Sheets e importação de dados.
+ */
 export function registerSpreadsheetRoutes(
   app: FastifyInstance,
   db: DatabaseClient,
@@ -74,6 +88,7 @@ export function registerSpreadsheetRoutes(
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
 
+      // Validação de permissão: apenas Administrador do Projeto ou Admin Lagos configuram o mapeamento
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_SPREADSHEET_MAPPING',
@@ -172,7 +187,7 @@ export function registerSpreadsheetRoutes(
     },
   );
 
-  // RF-D01c: Listar e cadastrar conexões Google Sheets restritas ao projeto
+  // RF-D01c: Lista conexões autorizadas do Google Sheets restritas ao projeto
   app.get(
     '/api/projects/:projectId/sheet-connections',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -185,6 +200,7 @@ export function registerSpreadsheetRoutes(
     },
   );
 
+  // RF-D01c: Autoriza novo link/ID de planilha Google Sheets para uso exclusivo no projeto
   app.post(
     '/api/projects/:projectId/sheet-connections',
     { preHandler: [requireAuth, requireProjectAccess] },
@@ -192,6 +208,7 @@ export function registerSpreadsheetRoutes(
       const user = request.authUser!;
       const { project, projectRole } = request.projectAccess!;
 
+      // Validação de permissão: apenas Administrador do Projeto ou Admin Lagos autorizam links externos
       if (!canConfigureProject(user, projectRole)) {
         return reply.status(403).send({
           code: 'FORBIDDEN_SHEET_CONNECTION',
@@ -243,6 +260,7 @@ export function registerSpreadsheetRoutes(
       const { productionId } = request.params as { productionId: string };
       const query = request.query as { dayOfWeek?: string };
 
+      // Validação de permissão para upload de planilhas
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_UPLOAD', message: 'Sem permissão para enviar planilhas.' });
       }
@@ -311,7 +329,7 @@ export function registerSpreadsheetRoutes(
           explicitDayOfWeek,
         });
 
-        // Replace import for same dayOfWeek in WEEKLY, or previous sheet imports in MONTHLY
+        // Substitui a importação do mesmo dayOfWeek no modo WEEKLY ou as importações anteriores no modo MONTHLY
         if (production.periodicity === 'WEEKLY' && explicitDayOfWeek !== null) {
           await tx
             .delete(spreadsheetImports)
@@ -391,6 +409,7 @@ export function registerSpreadsheetRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para importação via Google Sheets
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN_UPLOAD', message: 'Sem permissão para importar planilhas.' });
       }
@@ -421,6 +440,7 @@ export function registerSpreadsheetRoutes(
           authorizedConn = connections.find((c) => c.spreadsheetId === requestedId);
         }
 
+        // Trava de segurança (RF-D01c): permite importar apenas planilhas previamente autorizadas para este projeto
         if (!authorizedConn) {
           return { error: 'SHEET_NOT_AUTHORIZED' as const };
         }
@@ -516,6 +536,7 @@ export function registerSpreadsheetRoutes(
       const { project, projectRole } = request.projectAccess!;
       const { productionId } = request.params as { productionId: string };
 
+      // Validação de permissão para confirmação de avisos da planilha
       if (!canEditProduction(user, projectRole)) {
         return reply.status(403).send({ code: 'FORBIDDEN', message: 'Sem permissão.' });
       }

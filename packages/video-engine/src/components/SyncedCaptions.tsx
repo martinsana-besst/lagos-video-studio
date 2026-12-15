@@ -1,3 +1,8 @@
+/**
+ * @file Componente de legendas sincronizadas palavra por palavra (`SyncedCaptions`) do Estúdio de Vídeos Automatizados Lagos.
+ * Exibe blocos compactos de legendas na base do quadro destacando em ciano a palavra falada
+ * no instante atual do frame, com fallback proporcional quando não há timestamps do TTS.
+ */
 import React from 'react';
 import { useCurrentFrame, useVideoConfig } from 'remotion';
 import type { WordTimestamp } from '../types.js';
@@ -9,6 +14,10 @@ interface SyncedCaptionsProps {
   sceneDurationInFrames?: number;
 }
 
+/**
+ * Renderiza legendas sincronizadas com a locução da cena utilizando `wordTimestamps`
+ * ou distribuição uniforme ao longo da duração falada estimada da cena.
+ */
 export const SyncedCaptions: React.FC<SyncedCaptionsProps> = ({
   narrationText,
   wordTimestamps,
@@ -20,7 +29,7 @@ export const SyncedCaptions: React.FC<SyncedCaptionsProps> = ({
   const currentSec = frame / fps;
   const fallbackNarrationSec = Math.max(2, (sceneDurationInFrames ?? 180) / fps - 0.4);
 
-  // Build chunks of 9 words so subtitles remain compact and synced across the spoken scene duration
+  // Agrupa em blocos de 9 palavras para manter as legendas compactas e sincronizadas ao longo da duração falada da cena
   const words =
     wordTimestamps.length > 0
       ? wordTimestamps

@@ -1,3 +1,9 @@
+/**
+ * Provedor de Inteligência Artificial do backend da plataforma Lagos.
+ * Define o contrato `AiProvider`, o adapter determinístico estruturado (`DeterministicStructuredAiAdapter`)
+ * e o adapter multi-LLM (`OpenAiOrGeminiLlmAdapter`, com suporte a Anthropic, OpenAI e Gemini)
+ * preservando integralmente os indicadores numéricos travados na fonte (RNF-03).
+ */
 import {
   FEBRABAN_WEEKLY_SERIES_SLOTS,
   type LockedIndicatorRef,
@@ -9,6 +15,9 @@ import type { ExtractedPdfPage } from './pdf.provider.js';
 import type { ComparisonMetric, TrendMetric } from '../services/trends.service.js';
 import type { CompletenessSummary } from '../services/validation.service.js';
 
+/**
+ * Bloco temático segmentado a partir de uma página ou seção do PDF de origem.
+ */
 export interface PdfSegment {
   id: string;
   sectionTitle: string;
@@ -17,6 +26,9 @@ export interface PdfSegment {
   highlights: string[];
 }
 
+/**
+ * Candidato a indicador extraído do documento fonte antes da persistência no banco.
+ */
 export interface ExtractedIndicatorCandidate {
   indicatorKey: string;
   label: string;
@@ -31,22 +43,34 @@ export interface ExtractedIndicatorCandidate {
   sentimentBase?: 'ALERTS_SENT' | 'TOTAL_MENTIONS' | null;
 }
 
+/**
+ * Roteiro gerado para um slot específico dentro de uma série modular semanal.
+ */
 export interface SeriesScriptOutput {
   slot: SeriesSlotDefinition;
   scenes: ScriptScene[];
 }
 
+/**
+ * Contexto analítico (completude, comparativos e tendências) injetado na geração de roteiros.
+ */
 export interface ScriptGenerationAnalyticsContext {
   completeness?: CompletenessSummary;
   comparisons?: ComparisonMetric[];
   trends?: TrendMetric[];
 }
 
+/**
+ * Resultado consolidado da análise e segmentação de um PDF.
+ */
 export interface PdfAnalysisResult {
   segments: PdfSegment[];
   indicators: ExtractedIndicatorCandidate[];
 }
 
+/**
+ * Sugestão contextual de prompt para refinamento editorial do roteiro.
+ */
 export interface PromptSuggestion {
   id: string;
   title: string;
@@ -56,6 +80,9 @@ export interface PromptSuggestion {
   targetSceneNumber?: number;
 }
 
+/**
+ * Interface comum implementada pelos adapters de IA para análise de PDF, roteirização e edição por prompt.
+ */
 export interface AiProvider {
   analyzeAndSegmentPdf(params: {
     projectName: string;
@@ -122,7 +149,14 @@ function preserveLockedIndicators(
   });
 }
 
+/**
+ * Adapter determinístico baseado em regras e expressões regulares que garante extração auditável
+ * e roteiros estruturados mesmo quando nenhuma chave de LLM externa está configurada.
+ */
 export class DeterministicStructuredAiAdapter implements AiProvider {
+  /**
+   * Analisa as páginas extraídas do PDF, identifica KPIs/sentimentos/canais via regex e gera segmentos.
+   */
   async analyzeAndSegmentPdf(params: {
     projectName: string;
     referencePeriod: string;
@@ -264,6 +298,9 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
     return { segments, indicators };
   }
 
+  /**
+   * Gera um roteiro estruturado em cenas para produção mensal, semanal, trimestral ou avulsa.
+   */
   async generateMonthlyScript(params: {
     projectName: string;
     clientName: string;
@@ -459,6 +496,9 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
     return baseScenes;
   }
 
+  /**
+   * Gera os 5 roteiros independentes da série modular semanal (Resumo Geral e módulos temáticos).
+   */
   async generateSeriesScripts(params: {
     projectName: string;
     clientName: string;
@@ -765,6 +805,9 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
     });
   }
 
+  /**
+   * Ajusta a narração e a duração das cenas conforme instruções em linguagem natural do analista.
+   */
   async editScriptByPrompt(params: {
     projectName: string;
     currentScenes: ScriptScene[];
@@ -803,7 +846,7 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
       } else if (isCompareFocus) {
         nextNarration = `${nextNarration} Em comparação com o ciclo anterior, os movimentos do período ficam evidentes na série histórica.`;
       } else {
-        // Apply explicit editorial nuance without mutating any locked indicator numbers
+        // Aplica nuance editorial explícita sem alterar nenhum número de indicador travado
         nextNarration = `${nextNarration} (Enfoque ajustado: ${params.prompt.trim().slice(0, 75)})`;
       }
 
@@ -825,6 +868,9 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
     };
   }
 
+  /**
+   * Sugere prompts rápidos contextualizados com base nos indicadores, tendências e segmentos reais.
+   */
   async suggestScriptPrompts(params: {
     projectName: string;
     clientName: string;
@@ -917,6 +963,11 @@ export class DeterministicStructuredAiAdapter implements AiProvider {
   }
 }
 
+/**
+ * Adapter de IA que utiliza LLMs externas (Anthropic Claude, OpenAI ou Google Gemini)
+ * sobre a estrutura gerada pelo adapter determinístico, com fallback automático e preservação
+ * estrita dos indicadores numéricos travados.
+ */
 export class OpenAiOrGeminiLlmAdapter implements AiProvider {
   private readonly fallback = new DeterministicStructuredAiAdapter();
 
@@ -931,12 +982,18 @@ export class OpenAiOrGeminiLlmAdapter implements AiProvider {
     },
   ) {}
 
+  /**
+   * Verifica se ao menos um provedor LLM externo possui chave de API configurada.
+   */
   private hasLlm(): boolean {
     return Boolean(
       this.options.anthropicApiKey || this.options.openAiApiKey || this.options.geminiApiKey,
     );
   }
 
+  /**
+   * Executa chamada JSON ao provedor LLM disponível em ordem de prioridade (Anthropic -> OpenAI -> Gemini).
+   */
   private async callJsonPrompt(systemPrompt: string, userPrompt: string): Promise<string | null> {
     try {
       if (this.options.anthropicApiKey) {
@@ -1012,15 +1069,21 @@ export class OpenAiOrGeminiLlmAdapter implements AiProvider {
     return null;
   }
 
+  /**
+   * Executa extração determinística de indicadores para garantir rastreabilidade exata na fonte.
+   */
   async analyzeAndSegmentPdf(params: {
     projectName: string;
     referencePeriod: string;
     pages: ExtractedPdfPage[];
   }): Promise<PdfAnalysisResult> {
-    // Always run deterministic extraction first to guarantee grounded source pages and numbers
+    // Executa sempre a extração determinística primeiro para garantir páginas e números ancorados na fonte
     return this.fallback.analyzeAndSegmentPdf(params);
   }
 
+  /**
+   * Gera roteiro base determinístico e o refina via LLM quando configurada, preservando os números travados.
+   */
   async generateMonthlyScript(params: {
     projectName: string;
     clientName: string;
@@ -1049,6 +1112,9 @@ export class OpenAiOrGeminiLlmAdapter implements AiProvider {
     }
   }
 
+  /**
+   * Edita o roteiro via prompt usando LLM (ou fallback determinístico) sem alterar `lockedIndicators`.
+   */
   async editScriptByPrompt(params: {
     projectName: string;
     currentScenes: ScriptScene[];
@@ -1079,6 +1145,9 @@ export class OpenAiOrGeminiLlmAdapter implements AiProvider {
     }
   }
 
+  /**
+   * Refina os roteiros da série modular semanal usando LLM com fallback por slot.
+   */
   async generateSeriesScripts(params: {
     projectName: string;
     clientName: string;
@@ -1119,6 +1188,9 @@ export class OpenAiOrGeminiLlmAdapter implements AiProvider {
     return refined;
   }
 
+  /**
+   * Gera sugestões de prompts criativos via LLM com fallback para sugestões determinísticas.
+   */
   async suggestScriptPrompts(params: {
     projectName: string;
     clientName: string;

@@ -1,4 +1,8 @@
 'use client';
+/**
+ * Painel de custos estimados isolados por cliente ou por produção específica.
+ * Consolida consumo de IA, narração natural, avatar realista e renderização de vídeo.
+ */
 
 import { useEffect, useState } from 'react';
 import { Cpu, DollarSign, Film, Mic, UserSquare2 } from 'lucide-react';
@@ -24,6 +28,7 @@ interface CostSummary {
   }>;
 }
 
+/** Metadados visuais (rótulo traduzido, ícone e destaque) por provedor de custo. */
 const PROVIDER_META: Record<
   string,
   { pt: string; en: string; icon: typeof Cpu; accent: string }
@@ -54,6 +59,9 @@ const PROVIDER_META: Record<
   },
 };
 
+/**
+ * Exibe o resumo financeiro e os lançamentos recentes de custo do projeto/produção.
+ */
 export function CostDashboardCard({
   projectId,
   productionId,
@@ -64,6 +72,7 @@ export function CostDashboardCard({
   const { lang, t } = useLanguage();
   const [summary, setSummary] = useState<CostSummary | null>(null);
 
+  // Busca o consolidado de custos na API filtrando opcionalmente por produção
   useEffect(() => {
     const qs = productionId ? `?productionId=${encodeURIComponent(productionId)}` : '';
     apiFetch<CostSummary>(`/api/projects/${projectId}/costs${qs}`)

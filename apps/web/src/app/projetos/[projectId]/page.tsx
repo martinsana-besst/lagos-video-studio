@@ -1,4 +1,9 @@
 'use client';
+/**
+ * Workspace individual do cliente/projeto.
+ * Centraliza criação de novas produções, séries modulares de 5 vídeos, agendamentos
+ * recorrentes, lotes multi-formato e painel de custos isolado do cliente.
+ */
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -19,6 +24,9 @@ const PERIODICITY_LABELS: Record<string, string> = {
   ON_DEMAND: 'Sob demanda',
 };
 
+/**
+ * Página principal do workspace de um cliente específico.
+ */
 export default function ProjectDetailPage({
   params,
 }: {
@@ -98,6 +106,7 @@ export default function ProjectDetailPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Carrega dados do usuário, projeto, produções, agendamentos, lotes e séries modulares. */
   async function load() {
     try {
       const me = await apiFetch<{ user: CurrentUser }>('/api/auth/me');
@@ -175,6 +184,7 @@ export default function ProjectDetailPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
+  /** Cria uma nova produção no projeto e redireciona diretamente para o fluxo em 4 passos. */
   async function handleCreateProduction(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -201,6 +211,7 @@ export default function ProjectDetailPage({
     }
   }
 
+  /** Dispara um lote multi-formato gerando produções para cada formato selecionado. */
   async function handleCreateBatch(e: React.FormEvent) {
     e.preventDefault();
     if (!batchName.trim() || batchFormats.length === 0) return;
@@ -225,6 +236,7 @@ export default function ProjectDetailPage({
     }
   }
 
+  /** Cadastra um agendamento recorrente (cron) por periodicidade e formato. */
   async function handleCreateSchedule(e: React.FormEvent) {
     e.preventDefault();
     if (!schedForm.name.trim()) return;
@@ -241,6 +253,7 @@ export default function ProjectDetailPage({
     }
   }
 
+  /** Executa manualmente um agendamento recorrente imediatamente. */
   async function handleTriggerSchedule(scheduleId: string) {
     setError(null);
     try {
@@ -253,6 +266,7 @@ export default function ProjectDetailPage({
     }
   }
 
+  // Permissões derivadas do papel no projeto e papel global do usuário
   const canEdit = role === 'PROJECT_ADMIN' || role === 'ANALISTA' || user?.globalRole === 'ADMIN_LAGOS';
   const canDelete = canEdit || user?.globalRole === 'GESTAO_PROJETOS';
   const enabledPeriodicities = config?.enabledPeriodicities ?? ['MONTHLY'];
